@@ -1,0 +1,9 @@
+newmtl UtilidadesPalette
+Kd 1 1 1
+Ka 0.1 0.1 0.1
+Ks 0.1 0.1 0.1
+Ns 16
+d 1
+illum 2
+map_Kd ../Textures/Utilidades_BaseColor.png
+map_Ke ../Textures/Utilidades_Emission.png

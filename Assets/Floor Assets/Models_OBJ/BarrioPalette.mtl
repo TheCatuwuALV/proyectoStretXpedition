@@ -1,0 +1,9 @@
+newmtl BarrioPalette
+Ka 0.15 0.15 0.15
+Kd 1 1 1
+Ks 0.15 0.15 0.15
+Ns 40
+d 1
+illum 2
+map_Kd ../Textures/Barrio_BaseColor.png
+map_Ke ../Textures/Barrio_Emission.png

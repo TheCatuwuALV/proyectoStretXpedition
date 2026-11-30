@@ -1,0 +1,9 @@
+newmtl EnemigosPalette
+Ka 0.15 0.15 0.15
+Kd 1 1 1
+Ks 0.12 0.12 0.12
+Ns 24
+d 1
+illum 2
+map_Kd ../Textures/Enemigos_BaseColor.png
+map_Ke ../Textures/Enemigos_Emission.png
