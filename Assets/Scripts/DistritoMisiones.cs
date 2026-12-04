@@ -17,6 +17,7 @@ public sealed class DistritoMisiones : MonoBehaviour
 
     private readonly List<RivalDelDistrito> rivales = new List<RivalDelDistrito>();
     private readonly List<Camera> camarasPausadas = new List<Camera>();
+    private Collider[] collidersDelSuelo = System.Array.Empty<Collider>();
     private RemMovimiento rem;
     private SonidosRen sonidos;
     private ScooterConduccion scooter;
@@ -100,6 +101,12 @@ public sealed class DistritoMisiones : MonoBehaviour
     {
         rem = jugador;
         sonidos = rem.GetComponentInChildren<SonidosRen>();
+        Transform piso = Buscar(piezas, "Barrio_Colision");
+        if (piso != null)
+            collidersDelSuelo = piso.GetComponentsInChildren<Collider>(true);
+        if (collidersDelSuelo.Length == 0 && Buscar(piezas, "piso") is Transform grupoDelSuelo)
+            collidersDelSuelo = grupoDelSuelo.GetComponentsInChildren<Collider>(true);
+
         var modelo = Buscar(piezas, "Scooter_Electrico_Neon");
         if (modelo != null)
         {
@@ -119,7 +126,8 @@ public sealed class DistritoMisiones : MonoBehaviour
         Vector3 edificio24H = EntradaDe(piezas, "02_Mediano_24H", new Vector3(-32f, 0.12f, 12f));
         Vector3 luna = EntradaDe(piezas, "03_Grande_Luna", new Vector3(12f, 0.12f, 12f));
         turno = new TurnoReparto(noche, edificio24H, luna,
-            new[] { Cruce(-22f, -3.7f), Cruce(-22f, 19.8f) },
+            new[] { Cruce(0.7f, -0.75f), Cruce(-4.8f, -2.8f), Cruce(-22f, -3.3f),
+                Cruce(-22f, 19.8f) },
             new[] { Cruce(-28f, 22f), Cruce(8.3f, 22f) },
             new[] { Cruce(4.7f, 19.8f), Cruce(4.7f, 4.1f), Cruce(4.7f, -3.1f) },
             new[] { Cruce(41f, 20.5f), Cruce(41f, -3.6f) });
@@ -160,7 +168,7 @@ public sealed class DistritoMisiones : MonoBehaviour
     private void AgregarRival(Transform modelo, bool policia, Vector3 zona, Vector3 patrulla)
     {
         if (modelo != null)
-            rivales.Add(new RivalDelDistrito(modelo, policia, Suelo(zona), patrulla));
+            rivales.Add(new RivalDelDistrito(this, modelo, policia, Suelo(zona), patrulla));
     }
 
     private static Transform Buscar(List<Transform> piezas, string nombre)
@@ -168,7 +176,7 @@ public sealed class DistritoMisiones : MonoBehaviour
         return piezas.Find(pieza => pieza.name == nombre);
     }
 
-    private static Vector3 EntradaDe(List<Transform> piezas, string nombre, Vector3 cerca)
+    private Vector3 EntradaDe(List<Transform> piezas, string nombre, Vector3 cerca)
     {
         // El barrio reutiliza los mismos edificios. Elegimos la instancia de esa manzana.
         Transform edificio = null;
@@ -190,18 +198,43 @@ public sealed class DistritoMisiones : MonoBehaviour
         return Suelo(frente);
     }
 
-    private static Vector3 Cruce(float x, float z)
+    private Vector3 Cruce(float x, float z)
     {
         return Suelo(new Vector3(x, 0.12f, z));
     }
 
-    internal static Vector3 Suelo(Vector3 posicion)
+    internal Vector3 Suelo(Vector3 posicion)
     {
-        if (Physics.Raycast(posicion + Vector3.up * 2f, Vector3.down, out RaycastHit piso,
-            3f, ~0, QueryTriggerInteraction.Ignore) && piso.normal.y > 0.65f)
-            posicion.y = piso.point.y;
+        BuscarApoyo(posicion, out Vector3 apoyo);
+        return apoyo;
+    }
 
-        return posicion;
+    internal bool BuscarApoyo(Vector3 posicion, out Vector3 apoyo)
+    {
+        apoyo = posicion;
+        bool haySuelo = false;
+        foreach (var collider in collidersDelSuelo)
+        {
+            if (collider == null || !collider.enabled || collider.isTrigger
+                || !collider.gameObject.activeInHierarchy)
+                continue;
+
+            Bounds limites = collider.bounds;
+            Vector3 min = limites.min;
+            Vector3 max = limites.max;
+            if (posicion.x < min.x || posicion.x > max.x || posicion.z < min.z || posicion.z > max.z)
+                continue;
+
+            // La altura previa del rival no determina dónde empieza el rayo.
+            var rayo = new Ray(new Vector3(posicion.x, max.y + 0.25f, posicion.z), Vector3.down);
+            if (!collider.Raycast(rayo, out RaycastHit hit, max.y - min.y + 0.5f)
+                || hit.normal.y <= 0.65f || (haySuelo && hit.point.y <= apoyo.y))
+                continue;
+
+            apoyo.y = hit.point.y;
+            haySuelo = true;
+        }
+        return haySuelo;
     }
 
     private static bool Cerca(Vector3 jugador, Vector3 punto, float radio)
@@ -248,7 +281,7 @@ public sealed class DistritoMisiones : MonoBehaviour
         foreach (var rival in rivales)
         {
             bool yaSeguia = rival.SigueAlJugador;
-            rival.Patrullar(posicion, Time.deltaTime, puedeEncontrarse);
+            bool contacto = rival.Patrullar(remAnterior, posicion, Time.deltaTime, puedeEncontrarse);
 
             if (rival.SigueAlJugador)
             {
@@ -259,7 +292,7 @@ public sealed class DistritoMisiones : MonoBehaviour
                 hastaAlerta = Time.time + 0.35f;
             }
 
-            if (puedeEncontrarse && rival.Toca(remAnterior, posicion))
+            if (contacto)
             {
                 IniciarEncuentro(rival);
                 break;
@@ -267,6 +300,12 @@ public sealed class DistritoMisiones : MonoBehaviour
         }
 
         remAnterior = posicion;
+    }
+
+    private void LateUpdate()
+    {
+        foreach (var rival in rivales)
+            rival.AlinearModelo();
     }
 
     private void ActualizarRuta(Vector3 posicion)
@@ -432,7 +471,7 @@ public sealed class DistritoMisiones : MonoBehaviour
         if (ganado == true && rivalActual != null)
             encuentrosGanados++;
 
-        rivalActual?.Reubicar();
+        rivalActual?.Reubicar(rem.transform.position);
         rivalActual = null;
         inmunidadHasta = Time.time + 4f;
         remAnterior = rem.transform.position;
