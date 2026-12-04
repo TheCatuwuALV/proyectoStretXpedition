@@ -7,7 +7,7 @@ AnimatorState:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Ren_Neon|Idle_Ren
+  m_Name: Locomocion
   m_Speed: 1
   m_CycleOffset: 0
   m_Transitions: []
@@ -20,12 +20,51 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: -4294507665824445, guid: d38d525469f8ff24381638732c656b7c, type: 3}
+  m_Motion: {fileID: 20600000}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: 
   m_CycleOffsetParameter: 
   m_TimeParameter: 
+--- !u!206 &20600000
+BlendTree:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Reposo Caminar Correr
+  m_Childs:
+  - serializedVersion: 2
+    m_Motion: {fileID: -4294507665824445, guid: d38d525469f8ff24381638732c656b7c, type: 3}
+    m_Threshold: 0
+    m_Position: {x: 0, y: 0}
+    m_TimeScale: 1
+    m_CycleOffset: 0
+    m_DirectBlendParameter: Marcha
+    m_Mirror: 0
+  - serializedVersion: 2
+    m_Motion: {fileID: 2049945024350702409, guid: f3928f1e040d4673ba05ea4f4fcba712, type: 3}
+    m_Threshold: 1
+    m_Position: {x: 0, y: 0}
+    m_TimeScale: 1.35
+    m_CycleOffset: 0
+    m_DirectBlendParameter: Marcha
+    m_Mirror: 0
+  - serializedVersion: 2
+    m_Motion: {fileID: 5400577583856662445, guid: f3928f1e040d4673ba05ea4f4fcba712, type: 3}
+    m_Threshold: 2
+    m_Position: {x: 0, y: 0}
+    m_TimeScale: 1.13
+    m_CycleOffset: 0
+    m_DirectBlendParameter: Marcha
+    m_Mirror: 0
+  m_BlendParameter: Marcha
+  m_BlendParameterY: Marcha
+  m_MinThreshold: 0
+  m_MaxThreshold: 2
+  m_UseAutomaticThresholds: 0
+  m_NormalizedBlendValues: 0
+  m_BlendType: 0
 --- !u!1107 &-732913684220920810
 AnimatorStateMachine:
   serializedVersion: 7
@@ -56,7 +95,13 @@ AnimatorController:
   m_PrefabAsset: {fileID: 0}
   m_Name: RemAnimationController
   serializedVersion: 6
-  m_AnimatorParameters: []
+  m_AnimatorParameters:
+  - m_Name: Marcha
+    m_Type: 1
+    m_DefaultFloat: 0
+    m_DefaultInt: 0
+    m_DefaultBool: 0
+    m_Controller: {fileID: 9100000}
   m_AnimatorLayers:
   - serializedVersion: 5
     m_Name: Base Layer
