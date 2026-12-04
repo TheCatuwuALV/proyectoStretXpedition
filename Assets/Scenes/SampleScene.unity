@@ -1820,6 +1820,28 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+--- !u!114 &1214159137
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1214159133}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 21afc374f01f1ed4ea725379a047f304, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SonidosRen
+  pasos:
+  - {fileID: 8300000, guid: ffd06a30d6da96d48967aa89864a3478, type: 3}
+  - {fileID: 8300000, guid: f5ed3c60aae9f9546968f587f1bc90da, type: 3}
+  - {fileID: 8300000, guid: eabcbd31c99b0a04a9147f2c34c71837, type: 3}
+  - {fileID: 8300000, guid: 3babc4d30c0b09943b990454bf93bd06, type: 3}
+  bache: {fileID: 8300000, guid: 0fb5a62789cee3648a14cb606e55a66a, type: 3}
+  recarga: {fileID: 8300000, guid: 0f01cc31a6ce7df4ca9cd284f8fe5cf6, type: 3}
+  paquete: {fileID: 8300000, guid: 363d712862a38e144affbf4cca5e10c0, type: 3}
+  entrega: {fileID: 8300000, guid: 363d712862a38e144affbf4cca5e10c0, type: 3}
+  alertaRival: {fileID: 8300000, guid: 330ef638c7cdde649bf0ce7c98f0f761, type: 3}
 --- !u!1001 &1221373691
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3065,6 +3087,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: d38d525469f8ff24381638732c656b7c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1214159136}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: d38d525469f8ff24381638732c656b7c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1214159137}
     - targetCorrespondingSourceObject: {fileID: -51821082090570000, guid: d38d525469f8ff24381638732c656b7c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 483951353}
