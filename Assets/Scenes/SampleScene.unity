@@ -1686,6 +1686,11 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1158473371 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 0df8154674074f143a2d1398f4af621c, type: 3}
+  m_PrefabInstance: {fileID: 1234481934}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1214159133 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: d38d525469f8ff24381638732c656b7c, type: 3}
@@ -1867,13 +1872,35 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 0df8154674074f143a2d1398f4af621c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1234481936}
   m_SourcePrefab: {fileID: 100100000, guid: 0df8154674074f143a2d1398f4af621c, type: 3}
 --- !u!4 &1234481935 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 0df8154674074f143a2d1398f4af621c, type: 3}
   m_PrefabInstance: {fileID: 1234481934}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1234481936
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1158473371}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e446e4c0f6f345eda13795d8ba4adac3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ScooterConduccion
+  rem: {fileID: 242643773}
+  velocidadMaxima: 8
+  velocidadImpulso: 11.5
+  aceleracion: 5
+  frenado: 10
+  giro: 105
+  alcance: 1.6
 --- !u!1001 &1242220845
 PrefabInstance:
   m_ObjectHideFlags: 0

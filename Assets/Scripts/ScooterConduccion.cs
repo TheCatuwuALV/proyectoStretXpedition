@@ -39,6 +39,12 @@ public class ScooterConduccion : MonoBehaviour
     private Vector3 posicionAntesDeSubir;
     private Quaternion rotacionAntesDeSubir;
 
+    internal DistritoMisiones Distrito { get; set; }
+    internal float Bateria { get; private set; } = 100f;
+    internal bool EnMarcha => estado == Estado.Conduciendo;
+    internal bool PuedeInteractuar => estado == Estado.APie || estado == Estado.Conduciendo;
+    internal Vector3 PosicionRuedas => vehiculo != null ? vehiculo.transform.position : transform.position;
+
     private void Awake()
     {
         if (rem == null)
@@ -100,11 +106,13 @@ public class ScooterConduccion : MonoBehaviour
 
     private void Update()
     {
-        if (rem == null || vehiculo == null)
+        if (rem == null || vehiculo == null || (Distrito != null && Distrito.EnEncuentro))
             return;
 
         LeerControles(out bool interactuar, out bool avanzar, out bool frenar,
             out bool impulso, out float direccion);
+        if (Distrito != null && Distrito.InteraccionUsada)
+            interactuar = false;
 
         if (estado == Estado.APie && interactuar && PuedeSubir())
             IniciarSubida();
@@ -115,7 +123,7 @@ public class ScooterConduccion : MonoBehaviour
         float tiempo = Time.deltaTime;
         bool conduciendo = estado == Estado.Conduciendo;
         float limiteImpulso = Mathf.Max(velocidadImpulso, velocidadMaxima);
-        bool acelerando = conduciendo && avanzar && !frenar;
+        bool acelerando = conduciendo && avanzar && !frenar && Bateria > 0f;
         float objetivo = acelerando ? (impulso ? limiteImpulso : velocidadMaxima) : 0f;
         float cambio = conduciendo && frenar ? frenado
             : acelerando ? aceleracion * (impulso ? 1.35f : 1f) : aceleracion * 0.7f;
@@ -129,6 +137,9 @@ public class ScooterConduccion : MonoBehaviour
         CollisionFlags contacto = vehiculo.Move(movimiento * tiempo);
 
         Vector3 avance = Vector3.ProjectOnPlane(vehiculo.transform.position - antes, Vector3.up);
+        if (conduciendo)
+            CambiarBateria(-avance.magnitude * (acelerando && impulso ? 0.6f : 0.38f));
+
         float velocidadReal = tiempo > 0f ? avance.magnitude / tiempo : 0f;
         if (tiempo > 0f && (contacto & CollisionFlags.Sides) != 0)
             velocidad = Mathf.Min(velocidad, velocidadReal);
@@ -145,6 +156,24 @@ public class ScooterConduccion : MonoBehaviour
 
         if (estado != Estado.APie)
             AnimarRem(tiempo);
+    }
+
+    internal void CambiarBateria(float cantidad)
+    {
+        Bateria = Mathf.Clamp(Bateria + cantidad, 0f, 100f);
+    }
+
+    internal void PasarBache()
+    {
+        CambiarBateria(-8f);
+        velocidad *= 0.52f;
+    }
+
+    internal void DetenerParaEncuentro()
+    {
+        velocidad = 0f;
+        rapidezVisual = 0f;
+        visuales?.DetenerPolvo();
     }
 
     private void IniciarSubida()
@@ -311,7 +340,8 @@ public class ScooterConduccion : MonoBehaviour
 
     private void OnGUI()
     {
-        if (rem == null || vehiculo == null)
+        if (rem == null || vehiculo == null ||
+            (Distrito != null && (Distrito.EnEncuentro || Distrito.HayInteraccion)))
             return;
         string aviso;
         if (estado == Estado.Conduciendo)
