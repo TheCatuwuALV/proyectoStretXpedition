@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 public sealed class MenuDistrito : MonoBehaviour
 {
-    private enum Fase { Distrito, Inicio, Estudio, Vuelo, Carga }
+    private enum Fase { Distrito, Inicio, Estudio, Vuelo, Carga, Resumen }
     private const float DuracionVuelo = 2.55f;
     private static readonly Vector3 CentroBarrio = new Vector3(0f, 2.5f, 0f);
     private static readonly Color Celeste = new Color32(132, 224, 255, 255);
@@ -22,6 +22,7 @@ public sealed class MenuDistrito : MonoBehaviour
     private Fase fase;
     private DificultadRitmo elegida = DificultadRitmo.Medio;
     private bool hayPartida;
+    private bool turnoCompletado;
     private float anguloMenu;
     private bool dibujandoPausa;
     private bool remActivo;
@@ -89,7 +90,7 @@ public sealed class MenuDistrito : MonoBehaviour
         }
     }
 
-    private void PrepararPagina()
+    private void MostrarSuperficie()
     {
         if (ui == null)
         {
@@ -99,6 +100,11 @@ public sealed class MenuDistrito : MonoBehaviour
         }
 
         superficie.SetActive(true);
+    }
+
+    private void PrepararPagina()
+    {
+        MostrarSuperficie();
         ui.AbrirPagina();
         ui.Grafico<FondoInicioDistrito>("Panel celeste", 0, 0, 1280, 720).raycastTarget = false;
         if (logo != null)
@@ -112,7 +118,7 @@ public sealed class MenuDistrito : MonoBehaviour
             ui.Etiqueta("STREETXPEDITION", 48, 296, 669, 76, 50, Celeste, FontStyle.Bold);
         }
         ui.Etiqueta("MIDNIGHT  DELIVERIES", 57, 471, 500, 37, 21, InterfazRitmo.Texto, FontStyle.Bold);
-        if (hayPartida)
+        if (hayPartida && !turnoCompletado)
             ui.Etiqueta("F1 · Continuar el reparto", 57, 642, 530, 25, 16, Celeste);
     }
 
@@ -162,7 +168,7 @@ public sealed class MenuDistrito : MonoBehaviour
         {
             "WASD para moverte · Shift para correr\nMouse para mirar · rueda para acercar y alejar",
             "E para subir o bajar cuando esté detenido\nW acelera · A/D gira · S frena · Shift + W da impulso",
-            "E recoge en NOCHE · E entrega en 24H\nPasa sobre una batería para recuperar carga",
+            "E recoge y entrega · Sigue los marcadores\n1 o 2 para elegir la última ruta\nPasa sobre una batería para recargar",
             "G H K L al cruzar la línea de golpe\nF2 abre el estudio de mapas durante el reparto"
         };
 
@@ -184,6 +190,41 @@ public sealed class MenuDistrito : MonoBehaviour
             fase = Fase.Inicio;
             Opciones();
         });
+    }
+
+    internal void MostrarResumenTurno(DificultadRitmo modo, TurnoReparto turno,
+        int encuentrosGanados, float? bateria)
+    {
+        turnoCompletado = true;
+        TomarPausa();
+        fase = Fase.Resumen;
+        MostrarSuperficie();
+        ui.Pantalla("REPARTO", "Turno completado",
+            $"{ModoDistrito.Nombre(modo)}   ·   {turno.RutaFinal} en la última entrega", null);
+
+        DatoDelTurno(42, "Entregas", $"{turno.Entregas} / {TurnoReparto.TotalEntregas}");
+        DatoDelTurno(446, "Encuentros ganados", encuentrosGanados.ToString());
+        DatoDelTurno(850, "Batería restante",
+            bateria.HasValue ? $"{Mathf.CeilToInt(bateria.Value)}%" : "—");
+        ui.Boton("Repetir turno", 42, 457, 224, 57, () =>
+        {
+            elegida = modo;
+            LanzarPartida();
+        }, true, Celeste);
+        ui.Boton("Volver al inicio", 280, 457, 224, 57, () =>
+        {
+            fase = Fase.Inicio;
+            MostrarBarrio(0f);
+            Opciones();
+        });
+    }
+
+    private void DatoDelTurno(float x, string titulo, string valor)
+    {
+        ui.Caja(titulo, x, 212, 388, 198, InterfazRitmo.Panel);
+        ui.Caja("Acento", x, 212, 388, 3, Celeste);
+        ui.Etiqueta(titulo, x + 23, 234, 340, 35, 20, InterfazRitmo.Gris);
+        ui.Etiqueta(valor, x + 22, 275, 340, 87, 58, InterfazRitmo.Texto, FontStyle.Bold);
     }
 
     private void LanzarPartida()
@@ -314,7 +355,7 @@ public sealed class MenuDistrito : MonoBehaviour
         }
         else if (fase == Fase.Inicio)
         {
-            if (hayPartida && MenuPulsado())
+            if (hayPartida && !turnoCompletado && MenuPulsado())
             {
                 DevolverControl(true);
                 return;
@@ -323,6 +364,10 @@ public sealed class MenuDistrito : MonoBehaviour
             ui.ProcesarAccion();
             if (fase == Fase.Inicio)
                 MostrarBarrio(Time.unscaledDeltaTime);
+        }
+        else if (fase == Fase.Resumen)
+        {
+            ui.ProcesarAccion();
         }
         else if (fase == Fase.Vuelo)
         {

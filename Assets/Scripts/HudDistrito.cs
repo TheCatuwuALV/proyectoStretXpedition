@@ -46,9 +46,38 @@ internal static class HudDistrito
         Caja(new Rect(rect.x, rect.y, 3f, rect.height), acento);
         Escribir(new Rect(rect.x + 13f, rect.y + 5f, ancho - 22f, 23f), objetivo, Texto, 15,
             negrita: true);
-        string datos = distancia >= 0f ? $"{Mathf.CeilToInt(distancia)} m   ·   Entregas {entregas}"
-            : $"Entregas {entregas}";
+        string progreso = $"Entregas {entregas}/{TurnoReparto.TotalEntregas}";
+        string datos = distancia >= 0f ? $"{Mathf.CeilToInt(distancia)} m   ·   {progreso}" : progreso;
         Escribir(new Rect(rect.x + 13f, rect.y + 31f, ancho - 22f, 18f), datos, Secundario, 13);
+    }
+
+    internal static void ElegirRuta(float metrosAtajo, float metrosAvenida)
+    {
+        const float separacion = 8f;
+        float ancho = Mathf.Min(248f, (Screen.width - 32f - separacion) * 0.5f);
+        float x = (Screen.width - separacion) * 0.5f - ancho;
+        float y = Screen.height - 96f;
+        OpcionRuta(new Rect(x, y, ancho, 58f), "1 · " + TurnoReparto.Atajo,
+            $"~{Mathf.RoundToInt(metrosAtajo)} m · Patrulla del perro", new Color32(255, 196, 93, 255));
+        OpcionRuta(new Rect(x + ancho + separacion, y, ancho, 58f), "2 · " + TurnoReparto.Avenida,
+            $"~{Mathf.RoundToInt(metrosAvenida)} m · Más batería", new Color32(132, 224, 255, 255));
+    }
+
+    private static void OpcionRuta(Rect rect, string nombre, string recorrido, Color acento)
+    {
+        Caja(rect, Fondo);
+        Caja(new Rect(rect.x, rect.y, rect.width, 2f), acento);
+        Escribir(new Rect(rect.x + 12f, rect.y + 6f, rect.width - 24f, 23f), nombre, acento, 15,
+            negrita: true);
+        Escribir(new Rect(rect.x + 12f, rect.y + 29f, rect.width - 24f, 21f), recorrido, Texto, 13);
+    }
+
+    internal static void AlertaRival(string rival, Color acento)
+    {
+        var rect = new Rect((Screen.width - 240f) * 0.5f, 108f, 240f, 31f);
+        Caja(rect, Fondo);
+        Caja(new Rect(rect.x, rect.y, 3f, rect.height), acento);
+        Escribir(rect, $"{rival} te sigue", acento, 15, TextAnchor.MiddleCenter, true);
     }
 
     internal static void Bateria(float nivel, float metros)
@@ -96,9 +125,11 @@ internal static class HudDistrito
                 punto.y = Screen.height - 92f;
         }
 
-        float x = Mathf.Clamp(punto.x, 49f, Screen.width - 49f);
+        float ancho = Mathf.Max(74f, 18f + nombre.Length * 7f);
+        float margen = ancho * 0.5f + 12f;
+        float x = Mathf.Clamp(punto.x, margen, Screen.width - margen);
         float y = Mathf.Clamp(punto.y, 89f, Screen.height - 104f);
-        var rect = new Rect(x - 37f, y - 10f, 74f, 23f);
+        var rect = new Rect(x - ancho * 0.5f, y - 10f, ancho, 23f);
         Caja(rect, Fondo);
         Caja(new Rect(rect.x, rect.y + rect.height - 2f, rect.width, 2f), acento);
         Escribir(rect, nombre, acento, 12, TextAnchor.MiddleCenter, true);

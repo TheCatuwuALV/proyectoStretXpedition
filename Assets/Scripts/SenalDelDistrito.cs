@@ -6,10 +6,12 @@ internal sealed class SenalDelDistrito
     private readonly Transform raiz;
     private readonly LineRenderer circulo;
     private readonly LineRenderer poste;
+    private readonly Light luz;
     private readonly float radio;
     private Color color;
 
-    public SenalDelDistrito(Transform padre, string nombre, Vector3 punto, float radio, Color color)
+    public SenalDelDistrito(Transform padre, string nombre, Vector3 punto, float radio, Color color,
+        bool iluminar = false)
     {
         this.radio = radio;
         raiz = new GameObject(nombre).transform;
@@ -34,6 +36,17 @@ internal sealed class SenalDelDistrito
             poste.SetPositions(new[] { Vector3.up * 0.05f, Vector3.up * 2.8f });
         }
 
+        if (iluminar)
+        {
+            var reflejo = new GameObject("Luz de recarga");
+            reflejo.transform.SetParent(raiz, false);
+            reflejo.transform.localPosition = Vector3.up * 0.75f;
+            luz = reflejo.AddComponent<Light>();
+            luz.type = LightType.Point;
+            luz.range = 3.8f;
+            luz.shadows = LightShadows.None;
+        }
+
         Mover(punto, color);
     }
 
@@ -54,6 +67,8 @@ internal sealed class SenalDelDistrito
     {
         raiz.position = punto;
         color = nuevoColor;
+        if (luz != null)
+            luz.color = nuevoColor;
     }
 
     public void Mostrar(bool visible)
@@ -63,10 +78,15 @@ internal sealed class SenalDelDistrito
 
     public void Actualizar(float reloj)
     {
-        if (circulo == null || !raiz.gameObject.activeInHierarchy)
+        if (!raiz.gameObject.activeInHierarchy)
             return;
 
         float pulso = 0.5f + 0.5f * Mathf.Sin(reloj * 4f);
+        if (luz != null)
+            luz.intensity = Mathf.Lerp(1.3f, 2.6f, pulso);
+        if (circulo == null)
+            return;
+
         Color luminoso = color;
         luminoso.a = Mathf.Lerp(0.62f, 1f, pulso);
         circulo.startColor = luminoso;

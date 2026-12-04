@@ -76,13 +76,10 @@ internal sealed class PartidaRitmo
         marcador = ui.Etiqueta("", 1030, 232, 185, 89, 29, InterfazRitmo.Texto, FontStyle.Bold);
         juicio = ui.Etiqueta("", 1030, 365, 187, 58, 21, InterfazRitmo.Cian, FontStyle.Bold);
 
-        var pista = ui.Grafico<RawImage>("Carriles de ritmo", 290, 175, 700, 438);
-        pista.raycastTarget = false;
-        carriles = pista.gameObject.AddComponent<CarrilesRitmo>();
-        carriles.Configurar(notas, resueltas);
+        carriles = new CarrilesRitmo(ui, notas, resueltas);
         for (int i = 0; i < 4; i++)
         {
-            float centro = 640 + (i - 1.5f) * 171.5f;
+            float centro = CarrilesRitmo.CentroDeReceptor(i);
             ui.Etiqueta(InterfazRitmo.Teclas[i], centro - 64, 574, 128, 36, 25,
                 InterfazRitmo.Carriles[i], FontStyle.Bold, TextAnchor.MiddleCenter);
         }

@@ -8,9 +8,9 @@ using UnityEngine.InputSystem;
 [DefaultExecutionOrder(-80)]
 public sealed class DistritoMisiones : MonoBehaviour
 {
-    private enum Pedido { PorRecoger, EnRuta, Entregado }
-
     private const float RadioEntrega = 1.85f;
+    private const float RadioCruce = 2.45f;
+    private const float DistanciaFachada = 7.8f;
     private static readonly Color Cian = new Color32(65, 245, 229, 255);
     private static readonly Color Rosa = new Color32(255, 87, 172, 255);
     private static readonly Color Ambar = new Color32(255, 196, 93, 255);
@@ -23,18 +23,18 @@ public sealed class DistritoMisiones : MonoBehaviour
     private Transform marcadorOriginal;
     private Transform recarga;
     private Transform bache;
-    private Vector3 origen;
-    private Vector3 destino;
+    private TurnoReparto turno;
     private SenalDelDistrito senalPedido;
     private SenalDelDistrito senalCarga;
-    private Pedido estado;
-    private int entregas;
+    private int encuentrosGanados;
     private int frameInteraccion = -1;
     private string aviso;
     private float hastaAviso;
     private float reapareceRecarga;
     private float proximoBache;
     private float inmunidadHasta;
+    private float hastaAlerta;
+    private string nombreRival;
     private bool enBache;
     private Vector3 ruedasAnteriores;
     private Vector3 remAnterior;
@@ -55,10 +55,11 @@ public sealed class DistritoMisiones : MonoBehaviour
     internal bool EnEncuentro => enEncuentro;
     internal bool ExploracionPausada => EnEncuentro || (menu != null && menu.BloqueaJuego);
     internal bool InteraccionUsada => frameInteraccion == Time.frameCount;
-    internal bool HayInteraccion => rem != null && estado != Pedido.Entregado
+    internal bool HayInteraccion => rem != null && turno != null && turno.PuedeUsarE
         && (scooter == null || scooter.PuedeInteractuar)
-        && Cerca(rem.transform.position, Objetivo, RadioEntrega);
-    private Vector3 Objetivo => estado == Pedido.PorRecoger ? origen : destino;
+        && Cerca(rem.transform.position, turno.Objetivo, RadioEntrega);
+    private Color ColorObjetivo => turno.Estado == TurnoReparto.Etapa.Recoger || turno.TieneCruce
+        ? Cian : Rosa;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Registrar()
@@ -112,22 +113,22 @@ public sealed class DistritoMisiones : MonoBehaviour
         marcadorOriginal = Buscar(piezas, "MarcadorEntrega_FBX");
         recarga = Buscar(piezas, "BateriaRecogible_FBX");
         bache = Buscar(piezas, "BacheAsfalto_FBX");
-        origen = EntradaDe(piezas, "01_Pequeno_Noche", new Vector3(12f, 0.12f, -12f));
-        destino = EntradaDe(piezas, "02_Mediano_24H", new Vector3(-32f, 0.12f, 12f));
+        Vector3 noche = EntradaDe(piezas, "01_Pequeno_Noche", new Vector3(12f, 0.12f, -12f));
+        Vector3 edificio24H = EntradaDe(piezas, "02_Mediano_24H", new Vector3(-32f, 0.12f, 12f));
+        Vector3 luna = EntradaDe(piezas, "03_Grande_Luna", new Vector3(12f, 0.12f, 12f));
+        turno = new TurnoReparto(noche, edificio24H, luna,
+            new[] { Cruce(-22f, -3.7f), Cruce(-22f, 19.8f) },
+            new[] { Cruce(-28f, 22f), Cruce(8.3f, 22f) },
+            new[] { Cruce(4.7f, 19.8f), Cruce(4.7f, 4.1f), Cruce(4.7f, -3.1f) },
+            new[] { Cruce(41f, 20.5f), Cruce(41f, -3.6f) });
 
-        if (paquete != null)
-            paquete.position = origen + Vector3.right * 0.45f;
-        if (marcadorOriginal != null)
-        {
-            marcadorOriginal.position = destino;
-            marcadorOriginal.gameObject.SetActive(false);
-        }
-
-        senalPedido = new SenalDelDistrito(transform, "Objetivo de entrega", origen, RadioEntrega, Cian);
+        senalPedido = new SenalDelDistrito(transform, "Objetivo de entrega", noche, RadioEntrega, Cian);
+        ActualizarObjetivo();
         if (recarga != null)
         {
             recarga.position = Suelo(new Vector3(-3.8f, 0.12f, 6.5f));
-            senalCarga = new SenalDelDistrito(transform, "Recarga de batería", recarga.position, 1.15f, Ambar);
+            senalCarga = new SenalDelDistrito(transform, "Recarga de batería", recarga.position, 1.15f,
+                Ambar, iluminar: true);
         }
 
         AgregarRival(Buscar(piezas, "Perro_FBX"), false, new Vector3(6.9f, 0.12f, 4.4f),
@@ -182,9 +183,14 @@ public sealed class DistritoMisiones : MonoBehaviour
             }
         }
 
-        Vector3 frente = edificio != null ? edificio.position + edificio.forward * 4.8f
-            : cerca + Vector3.forward * 4.8f;
+        Vector3 frente = edificio != null ? edificio.position + edificio.forward * DistanciaFachada
+            : cerca + Vector3.forward * DistanciaFachada;
         return Suelo(frente);
+    }
+
+    private static Vector3 Cruce(float x, float z)
+    {
+        return Suelo(new Vector3(x, 0.12f, z));
     }
 
     internal static Vector3 Suelo(Vector3 posicion)
@@ -224,19 +230,27 @@ public sealed class DistritoMisiones : MonoBehaviour
         }
 
         Vector3 posicion = rem.transform.position;
+        ActualizarBateria(posicion);
+        ActualizarRuta(posicion);
         if (HayInteraccion && PulsoE())
         {
             frameInteraccion = Time.frameCount;
             AvanzarEntrega();
+            if (ExploracionPausada)
+                return;
         }
 
-        ActualizarBateria(posicion);
         senalPedido.Actualizar(Time.time);
 
         bool puedeEncontrarse = Time.time >= inmunidadHasta;
         foreach (var rival in rivales)
         {
             rival.Patrullar(posicion, Time.deltaTime, puedeEncontrarse);
+            if (rival.SigueAlJugador)
+            {
+                nombreRival = rival.Policia ? "La policía" : "El perro";
+                hastaAlerta = Time.time + 0.35f;
+            }
             if (puedeEncontrarse && rival.Toca(remAnterior, posicion))
             {
                 IniciarEncuentro(rival);
@@ -247,27 +261,65 @@ public sealed class DistritoMisiones : MonoBehaviour
         remAnterior = posicion;
     }
 
+    private void ActualizarRuta(Vector3 posicion)
+    {
+        if (turno.Estado == TurnoReparto.Etapa.ElegirRuta)
+        {
+            if (PulsoRuta(out bool atajo))
+            {
+                turno.Elegir(atajo);
+                ActualizarObjetivo();
+            }
+        }
+        else if (turno.TieneCruce && Mathf.Abs(posicion.y - turno.Objetivo.y) < 2.2f
+            && DistanciaAlRecorrido(turno.Objetivo, remAnterior, posicion) <= RadioCruce)
+        {
+            turno.PasarCruce();
+            ActualizarObjetivo();
+        }
+    }
+
     private void AvanzarEntrega()
     {
-        if (estado == Pedido.PorRecoger)
+        if (turno.Estado == TurnoReparto.Etapa.Recoger)
         {
-            estado = Pedido.EnRuta;
-            if (paquete != null)
-                paquete.gameObject.SetActive(false);
-            if (marcadorOriginal != null)
-                marcadorOriginal.gameObject.SetActive(true);
-            senalPedido.Mover(destino, Rosa);
-            Mostrar("Paquete recogido");
+            turno.Recoger();
+            if (turno.Estado != TurnoReparto.Etapa.ElegirRuta)
+                Mostrar("Paquete recogido");
         }
-        else if (estado == Pedido.EnRuta)
+        else
         {
-            estado = Pedido.Entregado;
-            entregas++;
-            senalPedido.Mostrar(false);
-            if (marcadorOriginal != null)
-                marcadorOriginal.gameObject.SetActive(false);
-            Mostrar("Entrega completada");
+            turno.Entregar();
+            Mostrar($"Entrega completada · {turno.Entregas}/{TurnoReparto.TotalEntregas}");
         }
+        ActualizarObjetivo();
+
+        if (turno.Estado == TurnoReparto.Etapa.Terminado)
+            menu.MostrarResumenTurno(dificultadDePartida, turno, encuentrosGanados,
+                scooter != null ? scooter.Bateria : (float?)null);
+    }
+
+    private void ActualizarObjetivo()
+    {
+        bool recogiendo = turno.Estado == TurnoReparto.Etapa.Recoger;
+        bool entregando = turno.Estado == TurnoReparto.Etapa.Entregar && !turno.TieneCruce;
+        if (paquete != null)
+        {
+            if (recogiendo)
+                paquete.position = turno.Objetivo + Vector3.right * 0.45f;
+            paquete.gameObject.SetActive(recogiendo);
+        }
+
+        if (marcadorOriginal != null)
+        {
+            if (entregando)
+                marcadorOriginal.position = turno.Objetivo;
+            marcadorOriginal.gameObject.SetActive(entregando);
+        }
+
+        if (turno.TieneObjetivo)
+            senalPedido.Mover(turno.Objetivo, ColorObjetivo);
+        senalPedido.Mostrar(turno.TieneObjetivo);
     }
 
     private void ActualizarBateria(Vector3 posicion)
@@ -323,6 +375,7 @@ public sealed class DistritoMisiones : MonoBehaviour
     {
         enEncuentro = true;
         rivalActual = rival;
+        hastaAlerta = 0f;
         scooter?.DetenerParaEncuentro();
         moverAlRegreso = rem.enabled;
         rem.enabled = false;
@@ -364,8 +417,11 @@ public sealed class DistritoMisiones : MonoBehaviour
     {
         if (ganado == false && scooter != null)
             scooter.CambiarBateria(-20f);
+        if (ganado == true && rivalActual != null)
+            encuentrosGanados++;
 
         rivalActual?.Reubicar();
+        rivalActual = null;
         inmunidadHasta = Time.time + 4f;
         remAnterior = rem.transform.position;
         if (ganado.HasValue)
@@ -412,14 +468,18 @@ public sealed class DistritoMisiones : MonoBehaviour
 
     private void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || rem == null || ExploracionPausada)
+        if (Event.current.type != EventType.Repaint || rem == null || turno == null || ExploracionPausada)
             return;
 
-        string objetivo = estado == Pedido.PorRecoger ? "Recoge el paquete en NOCHE"
-            : estado == Pedido.EnRuta ? "Lleva el paquete a 24H" : "Entrega completada";
-        Color acento = estado == Pedido.EnRuta ? Rosa : Cian;
-        HudDistrito.Objetivo(objetivo, entregas, acento,
-            estado == Pedido.Entregado ? -1f : Vector3.Distance(rem.transform.position, Objetivo));
+        bool recogiendo = turno.Estado == TurnoReparto.Etapa.Recoger;
+        bool eligiendo = turno.Estado == TurnoReparto.Etapa.ElegirRuta;
+        string objetivo = eligiendo ? "Elige la ruta a NOCHE" : recogiendo
+            ? $"Recoge en {turno.NombreObjetivo}" : turno.TieneCruce
+                ? $"Siguiente punto · {turno.NombreObjetivo}"
+                : $"Entrega en {turno.NombreObjetivo}";
+        Color acento = ColorObjetivo;
+        HudDistrito.Objetivo(objetivo, turno.Entregas, acento, turno.TieneObjetivo
+            ? Vector3.Distance(rem.transform.position, turno.Objetivo) : -1f);
         HudDistrito.Caja(new Rect(16f, 79f, 148f, 24f), HudDistrito.Fondo);
         HudDistrito.Escribir(new Rect(25f, 79f, 134f, 24f), "F2 · Estudio de ritmo",
             HudDistrito.Secundario, 12);
@@ -434,10 +494,15 @@ public sealed class DistritoMisiones : MonoBehaviour
             HudDistrito.Bateria(scooter.Bateria, metros);
         }
 
-        if (HayInteraccion)
-            HudDistrito.Pie(estado == Pedido.PorRecoger ? "E · Recoger paquete" : "E · Entregar paquete", acento);
-        if (Time.time < hastaAviso)
-            HudDistrito.Aviso(aviso);
+        if (eligiendo)
+            HudDistrito.ElegirRuta(turno.MetrosAtajo, turno.MetrosAvenida);
+        else
+        {
+            if (HayInteraccion)
+                HudDistrito.Pie(recogiendo ? "E · Recoger paquete" : "E · Entregar paquete", acento);
+            if (Time.time < hastaAviso)
+                HudDistrito.Aviso(aviso);
+        }
 
         var camara = Camera.main;
         if (camara == null)
@@ -445,8 +510,11 @@ public sealed class DistritoMisiones : MonoBehaviour
 
         if (scooter != null && scooter.Bateria <= 25f && recarga != null && recarga.gameObject.activeSelf)
             HudDistrito.Destino(camara, recarga.position, "RECARGA", Ambar);
-        else if (estado != Pedido.Entregado)
-            HudDistrito.Destino(camara, Objetivo, estado == Pedido.PorRecoger ? "NOCHE" : "24H", acento);
+        else if (turno.TieneObjetivo)
+            HudDistrito.Destino(camara, turno.Objetivo, turno.NombreObjetivo.ToUpperInvariant(), acento);
+
+        if (Time.time < hastaAlerta)
+            HudDistrito.AlertaRival(nombreRival, Ambar);
     }
 
     private static bool PulsoE()
@@ -464,6 +532,20 @@ public sealed class DistritoMisiones : MonoBehaviour
         return Keyboard.current != null && Keyboard.current.f2Key.wasPressedThisFrame;
 #else
         return Input.GetKeyDown(KeyCode.F2);
+#endif
+    }
+
+    private static bool PulsoRuta(out bool atajo)
+    {
+#if ENABLE_INPUT_SYSTEM
+        var teclado = Keyboard.current;
+        atajo = teclado != null && (teclado.digit1Key.wasPressedThisFrame
+            || teclado.numpad1Key.wasPressedThisFrame);
+        return atajo || (teclado != null && (teclado.digit2Key.wasPressedThisFrame
+            || teclado.numpad2Key.wasPressedThisFrame));
+#else
+        atajo = Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1);
+        return atajo || Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2);
 #endif
     }
 }

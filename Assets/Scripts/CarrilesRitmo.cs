@@ -2,50 +2,84 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-[RequireComponent(typeof(RawImage))]
-public sealed class CarrilesRitmo : MonoBehaviour
+internal sealed class CarrilesRitmo
 {
     private const float Antelacion = 1.75f;
-    private static readonly Color ReceptorBase = new Color32(27, 59, 87, 255);
+    private const float Centro = 640f;
+    private const float Arriba = 175f;
+    private const float LineaDeGolpe = 572f;
+    private const float MitadArriba = 161f;
+    private const float MitadAbajo = 343f;
+    private static readonly Color ReceptorBase = new Color32(30, 62, 90, 255);
 
+    private readonly InterfazRitmo ui;
+    private readonly List<NotaRitmo> notas;
+    private readonly bool[] resueltas;
     private readonly Image[] receptores = new Image[4];
     private readonly List<Image> bloques = new List<Image>();
-    private List<NotaRitmo> notas;
-    private bool[] resueltas;
-    private RectTransform raiz;
-    private Texture2D pista;
-    private float ancho;
-    private float golpe;
 
-    internal void Configurar(List<NotaRitmo> carta, bool[] resultado)
+    internal CarrilesRitmo(InterfazRitmo ui, List<NotaRitmo> notas, bool[] resueltas)
     {
-        notas = carta;
-        resueltas = resultado;
-        var fondo = GetComponent<RawImage>();
-        raiz = fondo.rectTransform;
-        ancho = raiz.rect.width;
-        golpe = raiz.rect.height - 41f;
-        pista = DibujarPista(raiz.rect.height);
-        fondo.texture = pista;
+        this.ui = ui;
+        this.notas = notas;
+        this.resueltas = resueltas;
+        DibujarPista();
+    }
 
-        float mitad = ancho * 0.49f;
-        float anchoCarril = mitad / 2f;
-        for (int carril = 0; carril < receptores.Length; carril++)
+    internal static float CentroDeReceptor(int carril)
+    {
+        return Centro + (carril - 1.5f) * MitadAbajo * 0.5f;
+    }
+
+    private void DibujarPista()
+    {
+        // Las piezas comparten el mismo RectTransform de pantalla que el marcador.
+        const int filas = 24;
+        float altura = (LineaDeGolpe - Arriba) / filas;
+        var tonoAlto = new Color32(24, 54, 81, 255);
+        var tonoBajo = new Color32(42, 84, 117, 255);
+
+        for (int fila = 0; fila < filas; fila++)
         {
-            float x = ancho * 0.5f - mitad + carril * anchoCarril;
-            CrearImagen("Línea " + InterfazRitmo.Teclas[carril], x + 5, golpe, anchoCarril - 10, 4,
-                InterfazRitmo.Carriles[carril]);
-            receptores[carril] = CrearImagen("Receptor " + InterfazRitmo.Teclas[carril],
-                x + 6, golpe + 8, anchoCarril - 12, 31, ReceptorBase);
+            float mitad = Mathf.Lerp(MitadArriba, MitadAbajo, (fila + 0.5f) / filas);
+            float anchoCarril = mitad * 0.5f;
+            for (int c = 0; c < receptores.Length; c++)
+            {
+                float x = Centro - mitad + c * anchoCarril;
+                Color color = Color.Lerp(tonoAlto, tonoBajo, (float)fila / (filas - 1));
+                if (c % 2 == 1)
+                    color = Color.Lerp(color, InterfazRitmo.Fondo, 0.18f);
+                ui.Caja("Pista " + InterfazRitmo.Teclas[c], x + 1.5f, Arriba + fila * altura,
+                    anchoCarril - 3f, altura + 0.4f, color);
+            }
+        }
+
+        for (int i = 1; i < 7; i++)
+        {
+            float t = i * i / 49f;
+            float mitad = Mathf.Lerp(MitadArriba, MitadAbajo, t);
+            float y = Mathf.Lerp(Arriba, LineaDeGolpe, t);
+            ui.Caja("Guía", Centro - mitad, y, mitad * 2f, 1.5f,
+                new Color32(116, 174, 210, 152));
+        }
+
+        for (int c = 0; c < receptores.Length; c++)
+        {
+            float centro = CentroDeReceptor(c);
+            float ancho = MitadAbajo * 0.5f - 12f;
+            ui.Caja("Golpe " + InterfazRitmo.Teclas[c], centro - ancho * 0.5f, LineaDeGolpe,
+                ancho, 4f, InterfazRitmo.Carriles[c]);
+            receptores[c] = ui.Caja("Receptor " + InterfazRitmo.Teclas[c], centro - ancho * 0.5f,
+                LineaDeGolpe + 8f, ancho, 31f, ReceptorBase);
         }
     }
 
     internal void Posicion(float tiempo, int pulso, float brillo)
     {
-        for (int i = 0; i < receptores.Length; i++)
+        for (int c = 0; c < receptores.Length; c++)
         {
-            receptores[i].color = i == pulso
-                ? Color.Lerp(ReceptorBase, InterfazRitmo.Carriles[i], brillo * 0.74f)
+            receptores[c].color = c == pulso
+                ? Color.Lerp(ReceptorBase, InterfazRitmo.Carriles[c], brillo * 0.74f)
                 : ReceptorBase;
         }
 
@@ -57,16 +91,23 @@ public sealed class CarrilesRitmo : MonoBehaviour
             if (resueltas[i] || distancia < -0.07f || distancia > 1f)
                 continue;
 
-            float y = golpe * (1f - distancia);
-            float extension = Mathf.Lerp(0.23f, 0.49f, y / golpe) * ancho;
-            float centro = ancho * 0.5f + (nota.carril - 1.5f) * extension * 0.5f;
-            float anchoNota = extension * 0.39f;
-            float altoNota = Mathf.Lerp(22f, 9f, Mathf.Clamp01(distancia));
-            Image bloque = Bloque(visibles++);
-            bloque.color = InterfazRitmo.Carriles[nota.carril];
-            bloque.rectTransform.anchoredPosition = new Vector2(centro - anchoNota * 0.5f,
-                -y + altoNota * 0.5f);
-            bloque.rectTransform.sizeDelta = new Vector2(anchoNota, altoNota);
+            float avance = 1f - distancia;
+            float y = Mathf.LerpUnclamped(Arriba, LineaDeGolpe, avance);
+            float mitad = Mathf.Lerp(MitadArriba, MitadAbajo, avance);
+            float centroNota = Centro + (nota.carril - 1.5f) * mitad * 0.5f;
+            float ancho = mitad * 0.39f;
+            float alto = Mathf.Lerp(22f, 10f, Mathf.Clamp01(distancia));
+            float x = centroNota - ancho * 0.5f;
+            float techo = y - alto * 0.5f;
+            Color color = InterfazRitmo.Carriles[nota.carril];
+
+            if (visibles == bloques.Count)
+                bloques.Add(ui.Caja("Nota de ritmo", x, techo, ancho, alto, color));
+
+            Image bloque = bloques[visibles++];
+            bloque.rectTransform.anchoredPosition = new Vector2(x, -techo);
+            bloque.rectTransform.sizeDelta = new Vector2(ancho, alto);
+            bloque.color = color;
             if (!bloque.gameObject.activeSelf)
                 bloque.gameObject.SetActive(true);
         }
@@ -76,83 +117,5 @@ public sealed class CarrilesRitmo : MonoBehaviour
             if (bloques[i].gameObject.activeSelf)
                 bloques[i].gameObject.SetActive(false);
         }
-    }
-
-    private Image Bloque(int indice)
-    {
-        if (indice < bloques.Count)
-            return bloques[indice];
-
-        var bloque = CrearImagen("Nota", 0, 0, 0, 0, Color.white);
-        var reflejo = new GameObject("Reflejo", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-        reflejo.rectTransform.SetParent(bloque.rectTransform, false);
-        reflejo.rectTransform.anchorMin = new Vector2(0.10f, 0.68f);
-        reflejo.rectTransform.anchorMax = new Vector2(0.90f, 0.80f);
-        reflejo.rectTransform.offsetMin = reflejo.rectTransform.offsetMax = Vector2.zero;
-        reflejo.color = new Color32(255, 255, 255, 212);
-        reflejo.raycastTarget = false;
-        bloques.Add(bloque);
-        return bloque;
-    }
-
-    private Image CrearImagen(string nombre, float x, float y, float w, float h, Color color)
-    {
-        var imagen = InterfazRitmo.Rect(raiz, nombre, x, y, w, h).gameObject.AddComponent<Image>();
-        imagen.color = color;
-        imagen.raycastTarget = false;
-        return imagen;
-    }
-
-    private Texture2D DibujarPista(float alto)
-    {
-        const int columnas = 560;
-        const int filas = 350;
-        var textura = new Texture2D(columnas, filas, TextureFormat.RGBA32, false)
-        {
-            name = "Carriles en perspectiva",
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear
-        };
-        var pixeles = new Color32[columnas * filas];
-        var superior = new Color32(19, 39, 63, 255);
-        var inferior = new Color32(35, 67, 97, 255);
-        var divisor = new Color32(105, 161, 192, 224);
-
-        for (int fila = 0; fila < filas; fila++)
-        {
-            float y = (1f - (fila + 0.5f) / filas) * alto;
-            if (y > golpe)
-                continue;
-
-            float tramo = y / golpe;
-            float medio = Mathf.Lerp(0.23f, 0.49f, tramo);
-            float izquierda = 0.5f - medio;
-            float paso = medio * 0.5f;
-            bool linea = false;
-            for (int marca = 1; marca <= 8; marca++)
-                linea |= Mathf.Abs(tramo - marca * marca / 81f) < 0.0025f;
-
-            Color baseFila = Color.Lerp(superior, inferior, tramo);
-            for (int columna = 0; columna < columnas; columna++)
-            {
-                float lane = ((columna + 0.5f) / columnas - izquierda) / paso;
-                if (lane < 0f || lane >= 4f)
-                    continue;
-
-                Color32 color = Mathf.Abs(lane - Mathf.Round(lane)) < 0.015f
-                    ? divisor : (Color32)Color.Lerp(baseFila, divisor, linea ? 0.24f : 0f);
-                pixeles[fila * columnas + columna] = color;
-            }
-        }
-
-        textura.SetPixels32(pixeles);
-        textura.Apply(false, true);
-        return textura;
-    }
-
-    private void OnDestroy()
-    {
-        if (pista != null)
-            Destroy(pista);
     }
 }

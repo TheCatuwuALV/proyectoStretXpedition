@@ -14,6 +14,7 @@ internal sealed class RivalDelDistrito
 
     public bool Policia { get; }
     public CancionRitmo Pista { get; private set; }
+    public bool SigueAlJugador { get; private set; }
 
     public void ConfigurarPartida(float rapidez, CancionRitmo pista)
     {
@@ -37,6 +38,7 @@ internal sealed class RivalDelDistrito
 
     public void Reubicar()
     {
+        SigueAlJugador = false;
         if (modelo != null)
             modelo.SetPositionAndRotation(zona - patrulla, orientacionModelo);
         AnimarPaso(0f, 0f);
@@ -45,25 +47,26 @@ internal sealed class RivalDelDistrito
 
     public void Patrullar(Vector3 jugador, float tiempo, bool puedeSeguir)
     {
+        SigueAlJugador = false;
         if (modelo == null || !modelo.gameObject.activeInHierarchy)
             return;
 
         Vector3 actual = modelo.position;
-        bool siguiendo = puedeSeguir && (jugador - actual).sqrMagnitude < 4.4f * 4.4f
+        SigueAlJugador = puedeSeguir && (jugador - actual).sqrMagnitude < 4.4f * 4.4f
             && (zona - actual).sqrMagnitude < 7f * 7f;
-        Vector3 objetivo = siguiendo ? jugador : zona + (ida ? patrulla : -patrulla);
+        Vector3 objetivo = SigueAlJugador ? jugador : zona + (ida ? patrulla : -patrulla);
         objetivo.y = actual.y;
         Vector3 hacia = objetivo - actual;
 
         if (hacia.sqrMagnitude < 0.075f)
         {
-            if (!siguiendo)
+            if (!SigueAlJugador)
                 ida = !ida;
             AnimarPaso(0f, tiempo);
             return;
         }
 
-        float velocidad = siguiendo ? (Policia ? 3.1f : 3.35f) : (Policia ? 1.25f : 1.65f);
+        float velocidad = SigueAlJugador ? (Policia ? 3.1f : 3.35f) : (Policia ? 1.25f : 1.65f);
         velocidad *= rapidezDePartida;
         Vector3 siguiente = Vector3.MoveTowards(actual, objetivo, velocidad * tiempo);
         Vector3 altura = Vector3.up * 0.42f;
