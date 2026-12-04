@@ -1840,7 +1840,7 @@ MonoBehaviour:
   bache: {fileID: 8300000, guid: 0fb5a62789cee3648a14cb606e55a66a, type: 3}
   recarga: {fileID: 8300000, guid: 0f01cc31a6ce7df4ca9cd284f8fe5cf6, type: 3}
   paquete: {fileID: 8300000, guid: 363d712862a38e144affbf4cca5e10c0, type: 3}
-  entrega: {fileID: 8300000, guid: 363d712862a38e144affbf4cca5e10c0, type: 3}
+  entrega: {fileID: 8300000, guid: 6c53ea3094fad9643baf7ea1ed96f4f6, type: 3}
   alertaRival: {fileID: 8300000, guid: 330ef638c7cdde649bf0ce7c98f0f761, type: 3}
 --- !u!1001 &1221373691
 PrefabInstance:
