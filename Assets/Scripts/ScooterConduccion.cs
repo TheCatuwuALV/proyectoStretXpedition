@@ -44,9 +44,15 @@ public class ScooterConduccion : MonoBehaviour
     internal bool EnMarcha => estado == Estado.Conduciendo;
     internal bool PuedeInteractuar => estado == Estado.APie || estado == Estado.Conduciendo;
     internal Vector3 PosicionRuedas => vehiculo != null ? vehiculo.transform.position : transform.position;
+    [SerializeField] private AudioClip sonidoImpulso;
+    private AudioSource audioMotor;
+    private AudioClip sonidoNormal;
 
     private void Awake()
     {
+        audioMotor = GetComponent<AudioSource>();
+        sonidoNormal = audioMotor != null ? audioMotor.clip : null;
+
         if (rem == null)
             rem = FindAnyObjectByType<RemMovimiento>();
 
@@ -107,7 +113,10 @@ public class ScooterConduccion : MonoBehaviour
     private void Update()
     {
         if (rem == null || vehiculo == null || (Distrito != null && Distrito.ExploracionPausada))
+        {
+            ActualizarAudioMotor(false, false);
             return;
+        }
 
         LeerControles(out bool interactuar, out bool avanzar, out bool frenar,
             out bool impulso, out float direccion);
@@ -141,6 +150,8 @@ public class ScooterConduccion : MonoBehaviour
             CambiarBateria(-avance.magnitude * (acelerando && impulso ? 0.6f : 0.38f));
 
         float velocidadReal = tiempo > 0f ? avance.magnitude / tiempo : 0f;
+        ActualizarAudioMotor(conduciendo && velocidadReal > 0.15f && Bateria > 0f,acelerando && impulso);
+
         if (tiempo > 0f && (contacto & CollisionFlags.Sides) != 0)
             velocidad = Mathf.Min(velocidad, velocidadReal);
 
@@ -156,6 +167,33 @@ public class ScooterConduccion : MonoBehaviour
 
         if (estado != Estado.APie)
             AnimarRem(tiempo);
+    }
+
+    private void ActualizarAudioMotor(bool enMovimiento, bool conImpulso)
+    {
+        if (audioMotor == null)
+            return;
+
+        AudioClip clip = conImpulso && sonidoImpulso != null
+            ? sonidoImpulso
+            : sonidoNormal;
+
+        if (!enMovimiento || clip == null)
+        {
+            if (audioMotor.isPlaying)
+                audioMotor.Stop();
+
+            return;
+        }
+
+        if (audioMotor.clip != clip)
+        {
+            audioMotor.Stop();
+            audioMotor.clip = clip;
+        }
+
+        if (!audioMotor.isPlaying)
+            audioMotor.Play();
     }
 
     internal void CambiarBateria(float cantidad)
@@ -327,6 +365,7 @@ public class ScooterConduccion : MonoBehaviour
 
     private void OnDisable()
     {
+        ActualizarAudioMotor(false, false);
         visuales?.DetenerPolvo();
         if (rem == null || controladorRem == null || estado == Estado.APie)
             return;
