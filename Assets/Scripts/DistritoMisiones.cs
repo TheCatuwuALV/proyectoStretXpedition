@@ -18,6 +18,7 @@ public sealed class DistritoMisiones : MonoBehaviour
     private readonly List<RivalDelDistrito> rivales = new List<RivalDelDistrito>();
     private readonly List<Camera> camarasPausadas = new List<Camera>();
     private RemMovimiento rem;
+    private SonidosRen sonidos;
     private ScooterConduccion scooter;
     private Transform paquete;
     private Transform marcadorOriginal;
@@ -98,6 +99,7 @@ public sealed class DistritoMisiones : MonoBehaviour
     private void Preparar(RemMovimiento jugador, List<Transform> piezas)
     {
         rem = jugador;
+        sonidos = rem.GetComponentInChildren<SonidosRen>();
         var modelo = Buscar(piezas, "Scooter_Electrico_Neon");
         if (modelo != null)
         {
@@ -245,12 +247,18 @@ public sealed class DistritoMisiones : MonoBehaviour
         bool puedeEncontrarse = Time.time >= inmunidadHasta;
         foreach (var rival in rivales)
         {
+            bool yaSeguia = rival.SigueAlJugador;
             rival.Patrullar(posicion, Time.deltaTime, puedeEncontrarse);
+
             if (rival.SigueAlJugador)
             {
+                if (!yaSeguia)
+                    sonidos?.SonarAlertaRival();
+
                 nombreRival = rival.Policia ? "La policía" : "El perro";
                 hastaAlerta = Time.time + 0.35f;
             }
+
             if (puedeEncontrarse && rival.Toca(remAnterior, posicion))
             {
                 IniciarEncuentro(rival);
@@ -284,12 +292,14 @@ public sealed class DistritoMisiones : MonoBehaviour
         if (turno.Estado == TurnoReparto.Etapa.Recoger)
         {
             turno.Recoger();
+            sonidos?.SonarPaquete();
             if (turno.Estado != TurnoReparto.Etapa.ElegirRuta)
                 Mostrar("Paquete recogido");
         }
         else
         {
             turno.Entregar();
+            sonidos?.SonarEntrega();
             Mostrar($"Entrega completada · {turno.Entregas}/{TurnoReparto.TotalEntregas}");
         }
         ActualizarObjetivo();
@@ -339,6 +349,7 @@ public sealed class DistritoMisiones : MonoBehaviour
                 Cerca(posicion, recarga.position, 1.15f))
             {
                 scooter.CambiarBateria(45f);
+                sonidos?.SonarRecarga();
                 recarga.gameObject.SetActive(false);
                 senalCarga.Mostrar(false);
                 reapareceRecarga = Time.time + 16f;
@@ -356,6 +367,7 @@ public sealed class DistritoMisiones : MonoBehaviour
                 && DistanciaAlRecorrido(bache.position, ruedasAnteriores, ruedas) < 0.72f)
             {
                 scooter.PasarBache();
+                sonidos?.SonarBache();
                 proximoBache = Time.time + 0.8f;
                 Mostrar("Bache · −8% de batería");
             }
