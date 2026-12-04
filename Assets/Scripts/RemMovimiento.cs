@@ -30,7 +30,16 @@ public class RemMovimiento : MonoBehaviour
     private void Update()
     {
         float tiempo = Time.deltaTime;
-        Vector3 direccion = Vector3.ClampMagnitude(LeerWASD(), 1f);
+        Vector3 teclas = Vector3.ClampMagnitude(LeerWASD(), 1f);
+        Vector3 direccion = teclas;
+
+        if (Camera.main != null)
+        {
+            Vector3 frente = Vector3.ProjectOnPlane(
+                Camera.main.transform.forward, Vector3.up).normalized;
+            Vector3 derecha = Vector3.Cross(Vector3.up, frente);
+            direccion = frente * teclas.z + derecha * teclas.x;
+        }
 
         if (direccion.sqrMagnitude > 0.01f)
         {
