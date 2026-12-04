@@ -1,341 +1,429 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
-using static HudDistrito;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
 
 public sealed class EncuentroRitmico : MonoBehaviour
 {
-    private const float Ventana = 0.21f;
-    private const float Viaje = 1.65f;
-    private const float LineaDeGolpe = 540f;
-    private const float InicioCarriles = 153f;
-    private static readonly int[] PerroPasos = { 0, 2, 4, 6, 8, 10, 11, 12, 14, 16, 18, 20, 22, 23, 24, 28 };
-    private static readonly int[] PerroCarriles = { 0, 1, 2, 3, 1, 0, 2, 3, 0, 2, 1, 3, 2, 1, 0, 3 };
-    private static readonly int[] PoliciaPasos = { 0, 2, 3, 4, 6, 8, 9, 10, 12, 14, 15, 16, 18, 19, 20, 22, 23, 24, 26, 28 };
-    private static readonly int[] PoliciaCarriles = { 3, 2, 0, 1, 3, 0, 2, 1, 2, 3, 0, 1, 0, 2, 3, 2, 1, 0, 3, 1 };
-    private static readonly string[] Flechas = { "←", "↓", "↑", "→" };
-    private static readonly Color[] Colores =
+    private const int TamanoPagina = 7;
+    private InterfazRitmo ui;
+    private AudioSource audio;
+    private AudioClip audioLocal;
+    private List<CancionRitmo> canciones;
+    private CancionRitmo seleccion;
+    private CancionRitmo cargada;
+    private DificultadRitmo dificultad;
+    private ZonaRitmo zona;
+    private bool soloEstudio;
+    private Action<bool?> alVolver;
+    private EditorMapaRitmo editor;
+    private PartidaRitmo partida;
+    private int paginaCanciones;
+    private int paginaArchivos;
+    private string directorio;
+    private string aviso;
+
+    internal void Iniciar(ZonaRitmo origen, Action<bool?> retorno, CancionRitmo pistaDelRival,
+        DificultadRitmo dificultadDePartida)
     {
-        new Color32(62, 236, 218, 255), new Color32(102, 171, 255, 255),
-        new Color32(198, 125, 255, 255), new Color32(255, 104, 171, 255)
-    };
-
-    private struct Nota
-    {
-        public float Instante;
-        public int Carril;
-        public bool Juzgada;
-    }
-
-    private Nota[] notas;
-    private Action<bool> alSalir;
-    private AudioSource musica;
-    private AudioClip pista;
-    private bool policia;
-    private bool terminado;
-    private bool ganado;
-    private double inicio;
-    private float fin;
-    private float latido;
-    private int aciertos;
-    private int racha;
-    private int mejorRacha;
-    private int meta;
-    private int ultimoCarril = -1;
-    private float hastaJuicio;
-    private string juicio;
-    private Color colorJuicio;
-
-    private float Ahora => (float)(AudioSettings.dspTime - inicio);
-    private Color Acento => policia ? Colores[3] : Colores[0];
-
-    internal void Iniciar(bool esPolicia, Action<bool> retorno)
-    {
-        policia = esPolicia;
-        alSalir = retorno;
-        latido = 60f / (policia ? 116f : 104f);
-        int[] pasos = policia ? PoliciaPasos : PerroPasos;
-        int[] carriles = policia ? PoliciaCarriles : PerroCarriles;
-        notas = new Nota[pasos.Length];
-        for (int i = 0; i < notas.Length; i++)
-            notas[i] = new Nota { Instante = (4f + pasos[i] * 0.5f) * latido, Carril = carriles[i] };
-
-        meta = Mathf.CeilToInt(notas.Length * 0.65f);
-        fin = notas[notas.Length - 1].Instante + 0.8f;
+        zona = origen;
+        soloEstudio = origen == ZonaRitmo.Ambos;
+        dificultad = zona == ZonaRitmo.Policia ? DificultadRitmo.Medio : DificultadRitmo.Facil;
+        alVolver = retorno;
 
         var camara = gameObject.AddComponent<Camera>();
         camara.clearFlags = CameraClearFlags.SolidColor;
-        camara.backgroundColor = new Color32(7, 10, 22, 255);
+        camara.backgroundColor = InterfazRitmo.Fondo;
         camara.cullingMask = 0;
         camara.depth = 20f;
         camara.allowHDR = false;
-
         if (FindAnyObjectByType<AudioListener>() == null)
             gameObject.AddComponent<AudioListener>();
 
-        musica = gameObject.AddComponent<AudioSource>();
-        musica.playOnAwake = false;
-        musica.spatialBlend = 0f;
-        musica.volume = 0.77f;
-        pista = CrearPista();
-        musica.clip = pista;
-        inicio = AudioSettings.dspTime + 0.16;
-        musica.PlayScheduled(inicio);
+        audio = gameObject.AddComponent<AudioSource>();
+        audio.playOnAwake = false;
+        audio.spatialBlend = 0f;
+        ui = new InterfazRitmo(transform);
+
+        if (!soloEstudio)
+        {
+            AbrirPistaDelRival(pistaDelRival, dificultadDePartida);
+            return;
+        }
+
+        try
+        {
+            canciones = BancoRitmo.Cargar();
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            canciones = new List<CancionRitmo>();
+            aviso = "No se pudo abrir la carpeta de mapas del juego.";
+        }
+
+        if (canciones.Count > 0)
+        {
+            seleccion = canciones.Find(c => Disponible(c.Obtener(dificultad))) ?? canciones[0];
+            paginaCanciones = canciones.IndexOf(seleccion) / TamanoPagina;
+        }
+        Biblioteca();
+    }
+
+    private void AbrirPistaDelRival(CancionRitmo pista, DificultadRitmo nivel)
+    {
+        var mapa = pista?.Obtener(nivel);
+        AudioClip clip = pista == null ? null
+            : Resources.Load<AudioClip>(ModoDistrito.RutaPistas + pista.id);
+        if (clip == null || mapa == null || mapa.CantidadJugable == 0)
+        {
+            ui.Pantalla("ENCUENTRO", "Pista no disponible",
+                "Revisa que los audios del menú estén importados en el proyecto.", Cerrar);
+            return;
+        }
+
+        pista.duracion = clip.length;
+        BancoRitmo.Normalizar(pista);
+        audio.clip = clip;
+        seleccion = pista;
+        IniciarPartida(mapa, false);
+    }
+
+    private bool Disponible(MapaRitmo mapa)
+    {
+        return mapa != null && mapa.SirvePara(zona) && mapa.CantidadJugable > 0;
+    }
+
+    private void Biblioteca()
+    {
+        editor = null;
+        partida = null;
+        audio.Stop();
+        string contexto = zona == ZonaRitmo.Policia ? "Encuentro con el policía"
+            : zona == ZonaRitmo.Perro ? "Encuentro con el perro" : "Canciones, tramos y notas";
+        ui.Pantalla(soloEstudio ? "ESTUDIO" : "ENCUENTRO", "Biblioteca de ritmo", contexto, Cerrar);
+
+        ui.Etiqueta("Tus canciones", 42, 173, 374, 42, 25, InterfazRitmo.Texto, FontStyle.Bold);
+        ui.Boton("Importar audio", 451, 174, 179, 42, Importar, true);
+        ui.Caja("Canciones", 42, 230, 588, 393, InterfazRitmo.Panel);
+        if (canciones.Count == 0)
+        {
+            ui.Etiqueta("Importa tu primera canción", 72, 337, 520, 55, 31,
+                InterfazRitmo.Texto, FontStyle.Bold);
+            ui.Etiqueta("Puedes elegir un archivo MP3, WAV u OGG de tu equipo.",
+                72, 400, 512, 75, 19, InterfazRitmo.Gris);
+        }
+
+        int baseLista = paginaCanciones * TamanoPagina;
+        for (int i = 0; i < TamanoPagina && baseLista + i < canciones.Count; i++)
+        {
+            CancionRitmo item = canciones[baseLista + i];
+            ui.Boton(Acortar(item.titulo, 55), 55, 244 + i * 47, 562, 40, () =>
+            {
+                seleccion = item;
+                Biblioteca();
+            }, item == seleccion);
+        }
+        if (canciones.Count > TamanoPagina)
+        {
+            ui.Boton("Anterior", 55, 576, 135, 35,
+                paginaCanciones > 0 ? () => Paginar(-1) : null);
+            ui.Etiqueta($"{paginaCanciones + 1} / {(canciones.Count + TamanoPagina - 1) / TamanoPagina}",
+                198, 576, 276, 35, 15, InterfazRitmo.Gris,
+                FontStyle.Normal, TextAnchor.MiddleCenter);
+            ui.Boton("Siguiente", 482, 576, 135, 35,
+                baseLista + TamanoPagina < canciones.Count ? () => Paginar(1) : null);
+        }
+
+        ui.Caja("Mapa", 656, 175, 582, 448, InterfazRitmo.Panel);
+        ui.Caja("Acento", 656, 175, 582, 3, InterfazRitmo.Cian);
+        ui.Etiqueta(seleccion != null ? Acortar(seleccion.titulo, 35) : "Mapa de ritmo",
+            682, 199, 527, 74, 33, InterfazRitmo.Texto, FontStyle.Bold);
+        ui.Etiqueta("Dificultad", 682, 288, 520, 35, 18, InterfazRitmo.Gris);
+        for (int i = 0; i < 3; i++)
+        {
+            var nivel = (DificultadRitmo)i;
+            ui.Boton(EditorMapaRitmo.Nivel(nivel), 682 + i * 177, 333, 163, 39, () =>
+            {
+                dificultad = nivel;
+                Biblioteca();
+            }, dificultad == nivel);
+        }
+
+        MapaRitmo mapa = seleccion?.Obtener(dificultad);
+        string detalle = seleccion == null ? "Importa audio para crear el primer mapa."
+            : mapa == null || mapa.CantidadJugable == 0 ? "Agrega notas de esta dificultad en el editor."
+            : !mapa.SirvePara(zona) ? "Este mapa está asignado a otro encuentro."
+            : $"{mapa.CantidadJugable} notas   ·   {EditorMapaRitmo.Tiempo(mapa.inicio)} — {EditorMapaRitmo.Tiempo(mapa.fin)}";
+        ui.Etiqueta(detalle, 682, 394, 515, 91, 19, InterfazRitmo.Gris);
+        ui.Boton("Editar mapa", 682, 541, 232, 49,
+            seleccion != null ? () => CargarAudio(AbrirEditor) : null);
+        ui.Boton(soloEstudio ? "Probar mapa" : "Jugar", 931, 541, 279, 49,
+            Disponible(mapa) ? () => CargarAudio(() => IniciarPartida(mapa, false)) : null, true);
+        ui.Etiqueta(aviso ?? "Tus canciones y mapas se guardan en este equipo.",
+            42, 645, 1196, 35, 16, aviso == null ? InterfazRitmo.Gris : InterfazRitmo.Rosa);
+    }
+
+    private void Paginar(int direccion)
+    {
+        paginaCanciones += direccion;
+        Biblioteca();
+    }
+
+    private static string Acortar(string texto, int maximo)
+    {
+        return texto.Length <= maximo ? texto : texto.Substring(0, maximo - 1) + "…";
+    }
+
+    private void Importar()
+    {
+#if UNITY_EDITOR
+        string archivo = UnityEditor.EditorUtility.OpenFilePanelWithFilters("Importar audio para el mapa",
+            Application.persistentDataPath, new[] { "Audio", "mp3,wav,ogg" });
+        if (!string.IsNullOrEmpty(archivo))
+            ImportarArchivo(archivo);
+#else
+        if (string.IsNullOrEmpty(directorio))
+        {
+            directorio = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+            if (!Directory.Exists(directorio))
+                directorio = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!Directory.Exists(directorio))
+                directorio = Application.persistentDataPath;
+        }
+        paginaArchivos = 0;
+        Explorador();
+#endif
+    }
+
+    private void Explorador()
+    {
+        ui.Pantalla("IMPORTAR", "Elige un archivo local", "MP3, WAV u OGG", Cerrar);
+        InputPath(directorio);
+        var entradas = new List<(string ruta, bool carpeta)>();
+        try
+        {
+            foreach (string ruta in Directory.EnumerateDirectories(directorio))
+                entradas.Add((ruta, true));
+            foreach (string ruta in Directory.EnumerateFiles(directorio))
+            {
+                if (BancoRitmo.Tipo(Path.GetExtension(ruta)) != AudioType.UNKNOWN)
+                    entradas.Add((ruta, false));
+            }
+            entradas.Sort((a, b) => a.carpeta == b.carpeta
+                ? string.Compare(a.ruta, b.ruta, StringComparison.CurrentCultureIgnoreCase)
+                : a.carpeta ? -1 : 1);
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
+        {
+            ui.Etiqueta("No se pudo abrir esta carpeta.", 42, 562, 790, 33, 17, InterfazRitmo.Rosa);
+        }
+
+        int primero = paginaArchivos * TamanoPagina;
+        for (int i = 0; i < TamanoPagina && primero + i < entradas.Count; i++)
+        {
+            var item = entradas[primero + i];
+            ui.Boton((item.carpeta ? "[Carpeta]   " : "") + Acortar(Path.GetFileName(item.ruta), 78),
+                42, 248 + i * 46, 1196, 39, () =>
+                {
+                    if (item.carpeta)
+                        AbrirCarpeta(item.ruta);
+                    else
+                        ImportarArchivo(item.ruta);
+                });
+        }
+        ui.Boton("Mis canciones", 42, 633, 164, 43, Biblioteca);
+        var padre = Directory.GetParent(directorio);
+        ui.Boton("Carpeta superior", 219, 633, 184, 43,
+            padre != null ? () => AbrirCarpeta(padre.FullName) : null);
+        ui.Boton("Anterior", 934, 633, 143, 43,
+            paginaArchivos > 0 ? () => { paginaArchivos--; Explorador(); } : null);
+        ui.Boton("Siguiente", 1088, 633, 150, 43,
+            primero + TamanoPagina < entradas.Count ? () => { paginaArchivos++; Explorador(); } : null);
+    }
+
+    private void InputPath(string ruta)
+    {
+        var campo = ui.Campo(ruta, 42, 183, 1011, null);
+        ui.Boton("Abrir ruta", 1069, 183, 169, 36, () => AbrirCarpeta(campo.text));
+    }
+
+    private void AbrirCarpeta(string ruta)
+    {
+        ruta = ruta.Trim().Trim('"');
+        if (File.Exists(ruta))
+            ImportarArchivo(ruta);
+        else if (Directory.Exists(ruta))
+        {
+            directorio = Path.GetFullPath(ruta);
+            paginaArchivos = 0;
+            Explorador();
+        }
+        else
+        {
+            ui.Etiqueta("Esa ruta no existe en este equipo.", 42, 221, 1060, 26, 15,
+                InterfazRitmo.Rosa);
+        }
+    }
+
+    private void ImportarArchivo(string ruta)
+    {
+        Esperar("Abriendo el audio…");
+        StartCoroutine(BancoRitmo.AbrirAudio(ruta, (clip, error) =>
+        {
+            if (clip == null)
+            {
+                aviso = error;
+                Biblioteca();
+                return;
+            }
+
+            try
+            {
+                seleccion = BancoRitmo.Importar(ruta, clip.length);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
+            {
+                Destroy(clip);
+                aviso = "No se pudo guardar una copia local del audio.";
+                Biblioteca();
+                return;
+            }
+
+            canciones.Add(seleccion);
+            paginaCanciones = (canciones.Count - 1) / TamanoPagina;
+            PonerAudio(clip, seleccion);
+            aviso = null;
+            AbrirEditor();
+        }));
+    }
+
+    private void CargarAudio(Action seguir)
+    {
+        if (audio.clip != null && cargada == seleccion)
+        {
+            seguir();
+            return;
+        }
+
+        CancionRitmo item = seleccion;
+        Esperar("Abriendo el audio…");
+        StartCoroutine(BancoRitmo.AbrirAudio(BancoRitmo.RutaAudio(item), (clip, error) =>
+        {
+            if (clip == null)
+            {
+                aviso = error;
+                Biblioteca();
+                return;
+            }
+            PonerAudio(clip, item);
+            item.duracion = clip.length;
+            BancoRitmo.Normalizar(item);
+            aviso = null;
+            seguir();
+        }));
+    }
+
+    private void Esperar(string mensaje)
+    {
+        ui.Pantalla("AUDIO LOCAL", mensaje, "", Cerrar);
+    }
+
+    private void PonerAudio(AudioClip clip, CancionRitmo cancion)
+    {
+        audio.Stop();
+        if (audioLocal != null)
+            Destroy(audioLocal);
+        audioLocal = clip;
+        audio.clip = clip;
+        cargada = cancion;
+    }
+
+    private void AbrirEditor()
+    {
+        editor = new EditorMapaRitmo(ui, audio, seleccion, dificultad, Biblioteca, Cerrar,
+            mapa => IniciarPartida(mapa, true));
+        editor.Mostrar();
+    }
+
+    private void IniciarPartida(MapaRitmo mapa, bool desdeEditor)
+    {
+        if (mapa.CantidadJugable == 0)
+        {
+            aviso = "El tramo necesita al menos una nota.";
+            Biblioteca();
+            return;
+        }
+        partida = new PartidaRitmo(ui, audio, seleccion, mapa, desdeEditor || soloEstudio, zona, ganado =>
+        {
+            partida = null;
+            if (desdeEditor)
+                editor.Mostrar();
+            else if (soloEstudio)
+                Biblioteca();
+            else
+                Salir(ganado);
+        });
+        partida.Empezar();
     }
 
     private void Update()
     {
-        if (notas == null)
+        if (ui == null)
             return;
 
-        LeerEntrada(out int teclas, out bool confirmar, out bool escapar);
-        if (terminado)
-        {
-            if (confirmar)
-                alSalir?.Invoke(ganado);
-            return;
-        }
-
-        float ahora = Ahora;
-        if (escapar)
-        {
-            Terminar(false);
-            return;
-        }
-
-        for (int i = 0; i < notas.Length; i++)
-        {
-            if (notas[i].Juzgada || ahora - notas[i].Instante <= Ventana)
-                continue;
-
-            notas[i].Juzgada = true;
-            racha = 0;
-            MostrarJuicio("Se pasó", Colores[3], notas[i].Carril, ahora);
-        }
-
-        if (ahora >= 0f)
-        {
-            for (int carril = 0; carril < Flechas.Length; carril++)
-            {
-                if ((teclas & (1 << carril)) != 0)
-                    Juzgar(carril, ahora);
-            }
-        }
-
-        if (ahora >= fin)
-            Terminar(aciertos >= meta);
-    }
-
-    private void Juzgar(int carril, float ahora)
-    {
-        int indice = -1;
-        float diferencia = Ventana;
-        for (int i = 0; i < notas.Length; i++)
-        {
-            if (notas[i].Juzgada || notas[i].Carril != carril)
-                continue;
-
-            float distancia = Mathf.Abs(notas[i].Instante - ahora);
-            if (distancia <= diferencia)
-            {
-                diferencia = distancia;
-                indice = i;
-            }
-        }
-
-        if (indice < 0)
-        {
-            racha = 0;
-            MostrarJuicio("Fuera de tiempo", Colores[3], carril, ahora);
-            return;
-        }
-
-        notas[indice].Juzgada = true;
-        aciertos++;
-        racha++;
-        mejorRacha = Mathf.Max(racha, mejorRacha);
-        MostrarJuicio(diferencia <= 0.09f ? "Perfecto" : "A tiempo", Colores[carril], carril, ahora);
-    }
-
-    private void MostrarJuicio(string texto, Color color, int carril, float ahora)
-    {
-        juicio = texto;
-        colorJuicio = color;
-        ultimoCarril = carril;
-        hastaJuicio = ahora + 0.32f;
-    }
-
-    private void Terminar(bool exito)
-    {
-        ganado = exito;
-        terminado = true;
-        musica.Stop();
-    }
-
-    private AudioClip CrearPista()
-    {
-        // Pista sintetizada para que cada nota use el mismo reloj que sus controles.
-        const int frecuencia = 22050;
-        var datos = new float[Mathf.CeilToInt((fin + 0.18f) * frecuencia)];
-        var azar = new System.Random(policia ? 41 : 29);
-        float[] bajo = { 55f, 65.406f, 49f, 73.416f };
-        for (int i = 0; i < datos.Length; i++)
-        {
-            float t = i / (float)frecuencia;
-            int tiempo = (int)(t / latido);
-            float parte = t - tiempo * latido;
-            float kick = Mathf.Sin(2f * Mathf.PI * (47f * parte + 2.1f * (1f - Mathf.Exp(-28f * parte))))
-                * Mathf.Exp(-21f * parte) * 0.31f;
-            float mitad = parte % (latido * 0.5f);
-            float hats = ((float)azar.NextDouble() * 2f - 1f) * Mathf.Exp(-58f * mitad) * 0.11f;
-            float bajoHz = bajo[(tiempo / 2) % bajo.Length];
-            float onda = Mathf.Sin(2f * Mathf.PI * bajoHz * parte)
-                + 0.22f * Mathf.Sin(4f * Mathf.PI * bajoHz * parte);
-            float sint = onda * 0.16f * Mathf.Clamp01(parte * 95f) * Mathf.Exp(-5.9f * parte);
-            datos[i] = (kick + hats + sint) * Mathf.Clamp01((fin - t + 0.15f) * 5f);
-        }
-
-        float[] tono = { 293.665f, 349.228f, 440f, 523.251f };
-        foreach (Nota nota in notas)
-        {
-            int muestra = Mathf.RoundToInt(nota.Instante * frecuencia);
-            int largo = Mathf.Min(datos.Length - muestra, frecuencia / 6);
-            for (int i = 0; i < largo; i++)
-            {
-                float t = i / (float)frecuencia;
-                datos[muestra + i] += Mathf.Sin(2f * Mathf.PI * tono[nota.Carril] * t)
-                    * 0.115f * Mathf.Clamp01(t * 180f) * Mathf.Exp(-22f * t);
-            }
-        }
-
-        AudioClip clip = AudioClip.Create(policia ? "Cruce nocturno" : "Paso callejero",
-            datos.Length, 1, frecuencia, false);
-        clip.SetData(datos, 0);
-        return clip;
-    }
-
-    private void OnDestroy()
-    {
-        if (pista != null)
-            Destroy(pista);
-    }
-
-    private void OnGUI()
-    {
-        if (Event.current.type != EventType.Repaint || notas == null)
+        ui.ProcesarAccion();
+        if (!isActiveAndEnabled)
             return;
 
-        Matrix4x4 antes = GUI.matrix;
-        float escala = Mathf.Min(Screen.width / 960f, Screen.height / 660f);
-        var margen = new Vector3((Screen.width - 960f * escala) * 0.5f,
-            (Screen.height - 660f * escala) * 0.5f, 0f);
-        GUI.matrix = Matrix4x4.TRS(margen, Quaternion.identity, new Vector3(escala, escala, 1f));
-        Dibujar(Ahora);
-        GUI.matrix = antes;
+        int teclas = PulsoDeCarriles();
+        if (partida != null)
+            partida.Actualizar(teclas);
+        else
+            editor?.Actualizar(teclas);
     }
 
-    private void Dibujar(float ahora)
-    {
-        Caja(new Rect(110f, 39f, 740f, 582f), HudDistrito.Fondo);
-        Caja(new Rect(110f, 39f, 740f, 3f), Acento);
-        Escribir(new Rect(139f, 58f, 380f, 32f), policia ? "Encuentro con el policía" : "Encuentro con el perro",
-            HudDistrito.Texto, 25, TextAnchor.MiddleLeft, true);
-        Escribir(new Rect(500f, 62f, 322f, 24f), $"Aciertos {aciertos} / {notas.Length}",
-            Acento, 16, TextAnchor.MiddleRight, true);
-        Escribir(new Rect(139f, 92f, 680f, 23f), $"Pulsa la flecha al cruzar la línea · Meta {meta} aciertos",
-            HudDistrito.Secundario, 15, TextAnchor.MiddleLeft);
-        Caja(new Rect(139f, 126f, 683f, 2f), new Color32(55, 75, 102, 255));
-        Caja(new Rect(139f, 126f, 683f * Mathf.Clamp01(ahora / fin), 2f), Acento);
-
-        for (int c = 0; c < Flechas.Length; c++)
-        {
-            float x = 148f + c * 168f;
-            Caja(new Rect(x, InicioCarriles, 160f, 425f), new Color32(19, 29, 55, 255));
-            for (int marca = 0; marca < 5; marca++)
-                Caja(new Rect(x + 8f, 207f + marca * 62f, 144f, 1f), new Color32(33, 51, 80, 255));
-            Color receptor = new Color32(45, 60, 86, 255);
-            if (ultimoCarril == c && ahora < hastaJuicio)
-                receptor = colorJuicio;
-            Caja(new Rect(x + 11f, LineaDeGolpe - 14f, 138f, 29f), receptor);
-            Caja(new Rect(x + 11f, LineaDeGolpe - 1f, 138f, 2f), Colores[c]);
-            Escribir(new Rect(x, 583f, 160f, 27f), Flechas[c], Colores[c], 24, TextAnchor.MiddleCenter, true);
-        }
-
-        foreach (Nota nota in notas)
-        {
-            if (nota.Juzgada)
-                continue;
-            float y = LineaDeGolpe + (ahora - nota.Instante) * (LineaDeGolpe - InicioCarriles) / Viaje;
-            if (y < InicioCarriles + 10f || y > 571f)
-                continue;
-
-            float x = 146f + 168f * nota.Carril;
-            Color color = Colores[nota.Carril];
-            Caja(new Rect(x + 36f, y - 8f, 92f, 16f), color);
-            Caja(new Rect(x + 46f, y - 3f, 72f, 2f), new Color32(249, 253, 255, 225));
-        }
-
-        if (!terminado && ahora < latido * 3f)
-        {
-            int faltan = Mathf.Max(1, Mathf.CeilToInt(3f - Mathf.Max(0f, ahora) / latido));
-            var cuenta = new Rect(410f, 272f, 140f, 69f);
-            Caja(cuenta, HudDistrito.Fondo);
-            Escribir(cuenta, faltan.ToString(), Acento, 42, TextAnchor.MiddleCenter, true);
-        }
-        else if (!terminado && ahora < hastaJuicio)
-        {
-            Escribir(new Rect(306f, 145f, 348f, 39f), juicio, colorJuicio, 20,
-                TextAnchor.MiddleCenter, true);
-        }
-
-        if (terminado)
-            DibujarResultado();
-    }
-
-    private void DibujarResultado()
-    {
-        Caja(new Rect(110f, 135f, 740f, 486f), new Color32(7, 12, 24, 212));
-        Caja(new Rect(258f, 257f, 444f, 189f), new Color32(14, 23, 42, 255));
-        Caja(new Rect(258f, 257f, 444f, 3f), ganado ? Colores[0] : Colores[3]);
-        Escribir(new Rect(278f, 275f, 404f, 35f), ganado ? "Encuentro superado" : "Encuentro perdido",
-            ganado ? Colores[0] : Colores[3], 24, TextAnchor.MiddleCenter, true);
-        Escribir(new Rect(278f, 319f, 404f, 23f), $"{aciertos} aciertos   ·   Racha {mejorRacha}",
-            HudDistrito.Texto, 16, TextAnchor.MiddleCenter);
-        if (!ganado)
-            Escribir(new Rect(278f, 347f, 404f, 19f), "−20% de batería", HudDistrito.Secundario, 14,
-                TextAnchor.MiddleCenter);
-        Caja(new Rect(332f, 385f, 296f, 39f), new Color32(36, 56, 82, 255));
-        Escribir(new Rect(332f, 385f, 296f, 39f), "Enter · Volver al barrio",
-            HudDistrito.Texto, 16, TextAnchor.MiddleCenter, true);
-    }
-
-    private static void LeerEntrada(out int flechas, out bool confirmar, out bool escapar)
+    private static int PulsoDeCarriles()
     {
 #if ENABLE_INPUT_SYSTEM
         var teclado = Keyboard.current;
         if (teclado == null)
-        {
-            flechas = 0;
-            confirmar = false;
-            escapar = false;
-            return;
-        }
-
-        flechas = (teclado.leftArrowKey.wasPressedThisFrame ? 1 : 0)
-            | (teclado.downArrowKey.wasPressedThisFrame ? 2 : 0)
-            | (teclado.upArrowKey.wasPressedThisFrame ? 4 : 0)
-            | (teclado.rightArrowKey.wasPressedThisFrame ? 8 : 0);
-        confirmar = teclado.enterKey.wasPressedThisFrame || teclado.numpadEnterKey.wasPressedThisFrame;
-        escapar = teclado.escapeKey.wasPressedThisFrame;
+            return 0;
+        return (teclado.gKey.wasPressedThisFrame ? 1 : 0)
+            | (teclado.hKey.wasPressedThisFrame ? 2 : 0)
+            | (teclado.kKey.wasPressedThisFrame ? 4 : 0)
+            | (teclado.lKey.wasPressedThisFrame ? 8 : 0);
 #else
-        flechas = (Input.GetKeyDown(KeyCode.LeftArrow) ? 1 : 0)
-            | (Input.GetKeyDown(KeyCode.DownArrow) ? 2 : 0)
-            | (Input.GetKeyDown(KeyCode.UpArrow) ? 4 : 0)
-            | (Input.GetKeyDown(KeyCode.RightArrow) ? 8 : 0);
-        confirmar = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
-        escapar = Input.GetKeyDown(KeyCode.Escape);
+        return (Input.GetKeyDown(KeyCode.G) ? 1 : 0) | (Input.GetKeyDown(KeyCode.H) ? 2 : 0)
+            | (Input.GetKeyDown(KeyCode.K) ? 4 : 0) | (Input.GetKeyDown(KeyCode.L) ? 8 : 0);
 #endif
+    }
+
+    private void Cerrar()
+    {
+        Salir(null);
+    }
+
+    private void Salir(bool? resultado)
+    {
+        audio.Stop();
+        var retorno = alVolver;
+        alVolver = null;
+        retorno?.Invoke(resultado);
+    }
+
+    private void OnDisable()
+    {
+        StopAllCoroutines();
+        if (audio != null)
+            audio.Stop();
+    }
+
+    private void OnDestroy()
+    {
+        if (audioLocal != null)
+            Destroy(audioLocal);
     }
 }

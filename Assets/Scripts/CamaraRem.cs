@@ -20,6 +20,7 @@ public class CamaraRem : MonoBehaviour
     private float inclinacion = 12f;
     private float distanciaActual;
     private float distanciaObjetivo;
+    private bool vistaPreparada;
 
     private void OnValidate()
     {
@@ -28,6 +29,15 @@ public class CamaraRem : MonoBehaviour
 
     private void Start()
     {
+        PrepararVista();
+    }
+
+    private void PrepararVista()
+    {
+        if (vistaPreparada)
+            return;
+
+        vistaPreparada = true;
         distanciaActual = Mathf.Clamp(distancia, distanciaMinima, distanciaMaxima);
         distanciaObjetivo = distanciaActual;
 
@@ -76,9 +86,16 @@ public class CamaraRem : MonoBehaviour
         distanciaActual = Mathf.MoveTowards(
             distanciaActual, distanciaObjetivo, velocidadZoom * Time.deltaTime);
 
-        Quaternion rotacion = Quaternion.Euler(inclinacion, giro, 0f);
-        Vector3 punto = objetivo.position + Vector3.up * altura;
-        transform.SetPositionAndRotation(
-            punto - rotacion * Vector3.forward * distanciaActual, rotacion);
+        Pose vista = VistaDeSeguimiento(objetivo);
+        transform.SetPositionAndRotation(vista.position, vista.rotation);
+    }
+
+    internal Pose VistaDeSeguimiento(Transform respaldo)
+    {
+        PrepararVista();
+        Quaternion orientacion = Quaternion.Euler(inclinacion, giro, 0f);
+        Transform blanco = objetivo != null ? objetivo : respaldo;
+        Vector3 punto = blanco.position + Vector3.up * altura;
+        return new Pose(punto - orientacion * Vector3.forward * distanciaActual, orientacion);
     }
 }

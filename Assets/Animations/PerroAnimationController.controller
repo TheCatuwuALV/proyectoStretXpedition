@@ -30,7 +30,13 @@ AnimatorController:
   m_PrefabAsset: {fileID: 0}
   m_Name: PerroAnimationController
   serializedVersion: 6
-  m_AnimatorParameters: []
+  m_AnimatorParameters:
+  - m_Name: PasoRival
+    m_Type: 1
+    m_DefaultFloat: 0
+    m_DefaultInt: 0
+    m_DefaultBool: 0
+    m_Controller: {fileID: 9100000}
   m_AnimatorLayers:
   - serializedVersion: 5
     m_Name: Base Layer
@@ -52,7 +58,7 @@ AnimatorState:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: 01_Perro_Neon|Idle_Perro
+  m_Name: Locomocion
   m_Speed: 1
   m_CycleOffset: 0
   m_Transitions: []
@@ -65,9 +71,48 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: 7350469305135273545, guid: 6955566828f1d3342858003c6730b2b8, type: 3}
+  m_Motion: {fileID: 20600000}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: 
   m_CycleOffsetParameter: 
   m_TimeParameter: 
+--- !u!206 &20600000
+BlendTree:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Reposo y desplazamiento
+  m_Childs:
+  - serializedVersion: 2
+    m_Motion: {fileID: 7350469305135273545, guid: 6955566828f1d3342858003c6730b2b8, type: 3}
+    m_Threshold: 0
+    m_Position: {x: 0, y: 0}
+    m_TimeScale: 1
+    m_CycleOffset: 0
+    m_DirectBlendParameter: PasoRival
+    m_Mirror: 0
+  - serializedVersion: 2
+    m_Motion: {fileID: -1381864236836580935, guid: 8677f436753043e1bb6f7ce64602d6ed, type: 3}
+    m_Threshold: 1
+    m_Position: {x: 0, y: 0}
+    m_TimeScale: 1.65
+    m_CycleOffset: 0
+    m_DirectBlendParameter: PasoRival
+    m_Mirror: 0
+  - serializedVersion: 2
+    m_Motion: {fileID: 3760743915197590455, guid: 6955566828f1d3342858003c6730b2b8, type: 3}
+    m_Threshold: 2
+    m_Position: {x: 0, y: 0}
+    m_TimeScale: 1.23
+    m_CycleOffset: 0
+    m_DirectBlendParameter: PasoRival
+    m_Mirror: 0
+  m_BlendParameter: PasoRival
+  m_BlendParameterY: PasoRival
+  m_MinThreshold: 0
+  m_MaxThreshold: 2
+  m_UseAutomaticThresholds: 0
+  m_NormalizedBlendValues: 0
+  m_BlendType: 0

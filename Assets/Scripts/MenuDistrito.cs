@@ -1,0 +1,351 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+public sealed class MenuDistrito : MonoBehaviour
+{
+    private enum Fase { Distrito, Inicio, Estudio, Vuelo, Carga }
+    private const float DuracionVuelo = 2.55f;
+    private static readonly Vector3 CentroBarrio = new Vector3(0f, 2.5f, 0f);
+    private static readonly Color Celeste = new Color32(132, 224, 255, 255);
+    private static DificultadRitmo? siguiente;
+
+    private DistritoMisiones distrito;
+    private RemMovimiento rem;
+    private Camera camara;
+    private CamaraRem seguimiento;
+    private GameObject superficie;
+    private InterfazRitmo ui;
+    private Texture2D logo;
+    private Fase fase;
+    private DificultadRitmo elegida = DificultadRitmo.Medio;
+    private bool hayPartida;
+    private float anguloMenu;
+    private bool dibujandoPausa;
+    private bool remActivo;
+    private bool seguimientoActivo;
+    private float escalaGuardada;
+    private float fovGuardado;
+    private CursorLockMode bloqueoGuardado;
+    private bool cursorGuardado;
+    private Pose vistaGuardada;
+    private Pose partidaVuelo;
+    private Pose finVuelo;
+    private float relojVuelo;
+    private float fovDelVuelo;
+
+    internal bool BloqueaJuego => fase != Fase.Distrito;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ReiniciarDatos()
+    {
+        siguiente = null;
+    }
+
+    internal void Configurar(DistritoMisiones contexto, RemMovimiento jugador)
+    {
+        distrito = contexto;
+        rem = jugador;
+        camara = Camera.main;
+        seguimiento = camara != null ? camara.GetComponent<CamaraRem>() : null;
+        logo = Resources.Load<Texture2D>("Inicio/StreetXpeditionLogo");
+        TomarPausa();
+        MostrarBarrio(0f);
+
+        if (siguiente.HasValue)
+        {
+            elegida = siguiente.Value;
+            siguiente = null;
+            IniciarVuelo();
+        }
+        else
+        {
+            Opciones();
+        }
+    }
+
+    private void TomarPausa()
+    {
+        dibujandoPausa = true;
+        fase = Fase.Inicio;
+        escalaGuardada = Time.timeScale > 0f ? Time.timeScale : 1f;
+        cursorGuardado = Cursor.visible;
+        bloqueoGuardado = Cursor.lockState;
+        Time.timeScale = 0f;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        remActivo = rem.enabled;
+        rem.enabled = false;
+        seguimientoActivo = seguimiento != null && seguimiento.enabled;
+        if (seguimientoActivo)
+            seguimiento.enabled = false;
+        if (camara != null)
+        {
+            vistaGuardada = new Pose(camara.transform.position, camara.transform.rotation);
+            fovGuardado = camara.fieldOfView;
+        }
+    }
+
+    private void PrepararPagina()
+    {
+        if (ui == null)
+        {
+            superficie = new GameObject("Pantalla de inicio");
+            superficie.transform.SetParent(transform, false);
+            ui = new InterfazRitmo(superficie.transform);
+        }
+
+        superficie.SetActive(true);
+        ui.AbrirPagina();
+        ui.Grafico<FondoInicioDistrito>("Panel celeste", 0, 0, 1280, 720).raycastTarget = false;
+        if (logo != null)
+        {
+            var dibujo = ui.Grafico<UnityEngine.UI.RawImage>("Logo del juego", 48, 233, 604, 242);
+            dibujo.texture = logo;
+            dibujo.raycastTarget = false;
+        }
+        else
+        {
+            ui.Etiqueta("STREETXPEDITION", 48, 296, 669, 76, 50, Celeste, FontStyle.Bold);
+        }
+        ui.Etiqueta("MIDNIGHT  DELIVERIES", 57, 471, 500, 37, 21, InterfazRitmo.Texto, FontStyle.Bold);
+        if (hayPartida)
+            ui.Etiqueta("F1 · Continuar el reparto", 57, 642, 530, 25, 16, Celeste);
+    }
+
+    private void Opciones()
+    {
+        PrepararPagina();
+        ui.Etiqueta("MENÚ", 871, 159, 345, 43, 22, Celeste, FontStyle.Bold);
+        ui.Caja("Línea del menú", 871, 214, 335, 1, new Color32(115, 215, 255, 104));
+        Opcion("Jugar", 249, Dificultades, true);
+        Opcion("Instrucciones", 332, Instrucciones, false);
+        Opcion("Crea tu propio sonido", 415, AbrirEstudio, false);
+    }
+
+    private void Opcion(string texto, float y, System.Action accion, bool principal)
+    {
+        var boton = ui.Boton(texto, 871, y, 335, 67, accion, principal, Celeste);
+        boton.GetComponentInChildren<UnityEngine.UI.Text>().fontSize = 23;
+    }
+
+    private void Dificultades()
+    {
+        PrepararPagina();
+        ui.Etiqueta("Elige la dificultad", 851, 89, 372, 49, 30, Celeste, FontStyle.Bold);
+        for (int i = 0; i < 3; i++)
+        {
+            var modo = (DificultadRitmo)i;
+            float y = 159 + i * 103;
+            var boton = ui.Boton(ModoDistrito.Nombre(modo), 851, y, 355, 47, () =>
+            {
+                elegida = modo;
+                Dificultades();
+            }, elegida == modo, Celeste);
+            boton.GetComponentInChildren<UnityEngine.UI.Text>().fontSize = 21;
+            ui.Etiqueta(ModoDistrito.Descripcion(modo), 853, y + 47, 351, 31, 14, InterfazRitmo.Texto);
+        }
+
+        ui.Boton("Volver", 851, 492, 129, 53, Opciones);
+        ui.Boton("Iniciar", 993, 492, 213, 53, LanzarPartida, true, Celeste);
+    }
+
+    private void Instrucciones()
+    {
+        PrepararPagina();
+        ui.Etiqueta("Instrucciones", 840, 83, 392, 61, 33, Celeste, FontStyle.Bold);
+        string[] titulos = { "A pie", "Scooter", "Entrega", "Ritmo" };
+        string[] controles =
+        {
+            "WASD para moverte · Shift para correr\nMouse para mirar · rueda para acercar y alejar",
+            "E para subir o bajar cuando esté detenido\nW acelera · A/D gira · S frena · Shift + W da impulso",
+            "E recoge en NOCHE · E entrega en 24H\nPasa sobre una batería para recuperar carga",
+            "G H K L al cruzar la línea de golpe\nF2 abre el estudio de mapas durante el reparto"
+        };
+
+        for (int i = 0; i < titulos.Length; i++)
+        {
+            float y = 167 + i * 95;
+            ui.Etiqueta(titulos[i], 840, y, 385, 28, 18, Celeste, FontStyle.Bold);
+            ui.Etiqueta(controles[i], 840, y + 31, 384, 57, 14, InterfazRitmo.Texto);
+        }
+        ui.Boton("Volver", 840, 573, 165, 48, Opciones);
+    }
+
+    private void AbrirEstudio()
+    {
+        fase = Fase.Estudio;
+        superficie.SetActive(false);
+        distrito.AbrirEstudioDesdeInicio(() =>
+        {
+            fase = Fase.Inicio;
+            Opciones();
+        });
+    }
+
+    private void LanzarPartida()
+    {
+        if (!hayPartida)
+        {
+            IniciarVuelo();
+            return;
+        }
+
+        // Otra partida recarga la escena para reiniciar misión, energía y posiciones.
+        var escena = gameObject.scene;
+#if !UNITY_EDITOR
+        if (escena.buildIndex < 0)
+        {
+            ui.Etiqueta("La escena no está incluida en este build.", 851, 553, 355, 30,
+                14, InterfazRitmo.Rosa);
+            return;
+        }
+#endif
+        siguiente = elegida;
+        fase = Fase.Carga;
+        superficie.SetActive(false);
+        Time.timeScale = escalaGuardada;
+        dibujandoPausa = false;
+#if UNITY_EDITOR
+        if (escena.buildIndex < 0)
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(escena.path,
+                new LoadSceneParameters(LoadSceneMode.Single));
+            return;
+        }
+#endif
+        SceneManager.LoadSceneAsync(escena.buildIndex, LoadSceneMode.Single);
+    }
+
+    private void IniciarVuelo()
+    {
+        distrito.PrepararPartida(elegida);
+        hayPartida = true;
+        fase = Fase.Vuelo;
+        if (superficie != null)
+            superficie.SetActive(false);
+
+        if (camara == null)
+        {
+            DevolverControl(false);
+            return;
+        }
+
+        partidaVuelo = new Pose(camara.transform.position, camara.transform.rotation);
+        finVuelo = seguimiento != null ? seguimiento.VistaDeSeguimiento(rem.transform) : vistaGuardada;
+        fovDelVuelo = camara.fieldOfView;
+        relojVuelo = 0f;
+    }
+
+    private void PlanoDeEntrada(float dt)
+    {
+        relojVuelo += dt;
+        float tiempo = Mathf.Clamp01(relojVuelo / DuracionVuelo);
+        float t = Mathf.SmoothStep(0f, 1f, tiempo);
+        Vector3 p0 = partidaVuelo.position;
+        Vector3 p3 = finVuelo.position;
+        Vector3 detras = -(finVuelo.rotation * Vector3.forward);
+        detras.y = 0f;
+        Vector3 p2 = p3 + Vector3.up * 13.5f + detras.normalized * 6.5f;
+        Vector3 p1 = Vector3.Lerp(p0, p2, 0.42f) + Vector3.up * 12f;
+
+        float restante = 1f - t;
+        Vector3 posicion = restante * restante * restante * p0
+            + 3f * restante * restante * t * p1
+            + 3f * restante * t * t * p2 + t * t * t * p3;
+        Vector3 blanco = Vector3.Lerp(CentroBarrio, rem.transform.position + Vector3.up * 1.45f, t);
+        Quaternion apuntar = Quaternion.LookRotation(blanco - posicion);
+        Quaternion orientacion = Quaternion.Slerp(apuntar, finVuelo.rotation,
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.58f, 1f, t)));
+        camara.transform.SetPositionAndRotation(posicion, orientacion);
+        camara.fieldOfView = Mathf.Lerp(fovDelVuelo, fovGuardado, t);
+
+        if (tiempo >= 1f)
+            DevolverControl(false);
+    }
+
+    private void MostrarBarrio(float dt)
+    {
+        if (camara == null)
+            return;
+
+        anguloMenu = Mathf.Repeat(anguloMenu + 2.6f * dt, 360f);
+        Vector3 recorrido = Quaternion.AngleAxis(anguloMenu, Vector3.up) * new Vector3(42f, 45f, -46f);
+        Vector3 posicion = CentroBarrio + recorrido;
+        camara.transform.SetPositionAndRotation(posicion, Quaternion.LookRotation(CentroBarrio - posicion));
+        camara.fieldOfView = 56f;
+    }
+
+    private void DevolverControl(bool reanudar)
+    {
+        if (superficie != null)
+            superficie.SetActive(false);
+
+        if (camara != null)
+        {
+            Pose vista = reanudar ? vistaGuardada : finVuelo;
+            camara.transform.SetPositionAndRotation(vista.position, vista.rotation);
+            camara.fieldOfView = fovGuardado;
+        }
+
+        if (seguimientoActivo)
+            seguimiento.enabled = true;
+        rem.enabled = remActivo;
+        Time.timeScale = escalaGuardada;
+        Cursor.lockState = reanudar ? bloqueoGuardado : CursorLockMode.Locked;
+        Cursor.visible = reanudar && cursorGuardado;
+        fase = Fase.Distrito;
+        dibujandoPausa = false;
+    }
+
+    private void Update()
+    {
+        if (distrito == null || distrito.EnEncuentro)
+            return;
+
+        if (fase == Fase.Distrito && MenuPulsado())
+        {
+            TomarPausa();
+            MostrarBarrio(0f);
+            Opciones();
+        }
+        else if (fase == Fase.Inicio)
+        {
+            if (hayPartida && MenuPulsado())
+            {
+                DevolverControl(true);
+                return;
+            }
+
+            ui.ProcesarAccion();
+            if (fase == Fase.Inicio)
+                MostrarBarrio(Time.unscaledDeltaTime);
+        }
+        else if (fase == Fase.Vuelo)
+        {
+            PlanoDeEntrada(Time.unscaledDeltaTime);
+        }
+    }
+
+    private static bool MenuPulsado()
+    {
+#if ENABLE_INPUT_SYSTEM
+        return Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame;
+#else
+        return Input.GetKeyDown(KeyCode.F1);
+#endif
+    }
+
+    private void OnDestroy()
+    {
+        if (!dibujandoPausa)
+            return;
+
+        Time.timeScale = escalaGuardada;
+        Cursor.lockState = bloqueoGuardado;
+        Cursor.visible = cursorGuardado;
+    }
+}

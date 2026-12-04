@@ -106,7 +106,7 @@ public class ScooterConduccion : MonoBehaviour
 
     private void Update()
     {
-        if (rem == null || vehiculo == null || (Distrito != null && Distrito.EnEncuentro))
+        if (rem == null || vehiculo == null || (Distrito != null && Distrito.ExploracionPausada))
             return;
 
         LeerControles(out bool interactuar, out bool avanzar, out bool frenar,
@@ -341,7 +341,7 @@ public class ScooterConduccion : MonoBehaviour
     private void OnGUI()
     {
         if (rem == null || vehiculo == null ||
-            (Distrito != null && (Distrito.EnEncuentro || Distrito.HayInteraccion)))
+            (Distrito != null && (Distrito.ExploracionPausada || Distrito.HayInteraccion)))
             return;
         string aviso;
         if (estado == Estado.Conduciendo)

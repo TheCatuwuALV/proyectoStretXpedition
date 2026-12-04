@@ -2,13 +2,24 @@ using UnityEngine;
 
 internal sealed class RivalDelDistrito
 {
+    private static readonly int Paso = Animator.StringToHash("PasoRival");
     private readonly Transform modelo;
     private readonly Vector3 zona;
     private readonly Vector3 patrulla;
     private readonly Quaternion orientacionModelo;
+    private readonly Animator animador;
+    private readonly bool tienePaso;
     private bool ida;
+    private float rapidezDePartida = 1f;
 
     public bool Policia { get; }
+    public CancionRitmo Pista { get; private set; }
+
+    public void ConfigurarPartida(float rapidez, CancionRitmo pista)
+    {
+        rapidezDePartida = rapidez;
+        Pista = pista;
+    }
 
     public RivalDelDistrito(Transform modelo, bool policia, Vector3 zona, Vector3 patrulla)
     {
@@ -17,6 +28,10 @@ internal sealed class RivalDelDistrito
         this.patrulla = patrulla;
         Policia = policia;
         orientacionModelo = modelo.rotation;
+        animador = modelo.GetComponentInChildren<Animator>();
+        tienePaso = animador != null && animador.runtimeAnimatorController != null
+            && System.Array.Exists(animador.parameters, p => p.nameHash == Paso
+                && p.type == AnimatorControllerParameterType.Float);
         Reubicar();
     }
 
@@ -24,6 +39,7 @@ internal sealed class RivalDelDistrito
     {
         if (modelo != null)
             modelo.SetPositionAndRotation(zona - patrulla, orientacionModelo);
+        AnimarPaso(0f, 0f);
         ida = true;
     }
 
@@ -43,10 +59,12 @@ internal sealed class RivalDelDistrito
         {
             if (!siguiendo)
                 ida = !ida;
+            AnimarPaso(0f, tiempo);
             return;
         }
 
         float velocidad = siguiendo ? (Policia ? 3.1f : 3.35f) : (Policia ? 1.25f : 1.65f);
+        velocidad *= rapidezDePartida;
         Vector3 siguiente = Vector3.MoveTowards(actual, objetivo, velocidad * tiempo);
         Vector3 altura = Vector3.up * 0.42f;
         if (!Physics.Linecast(actual + altura, siguiente + altura, ~0, QueryTriggerInteraction.Ignore))
@@ -54,6 +72,29 @@ internal sealed class RivalDelDistrito
 
         Quaternion giro = Quaternion.LookRotation(hacia) * orientacionModelo;
         modelo.rotation = Quaternion.RotateTowards(modelo.rotation, giro, 540f * tiempo);
+        float recorrido = Vector3.ProjectOnPlane(modelo.position - actual, Vector3.up).magnitude;
+        AnimarPaso(tiempo > 0f ? recorrido / tiempo : 0f, tiempo);
+    }
+
+    private void AnimarPaso(float velocidad, float tiempo)
+    {
+        if (!tienePaso || animador == null)
+            return;
+
+        float pasoBase = velocidad / rapidezDePartida;
+        float paso = Mathf.Clamp01(pasoBase / (Policia ? 1.25f : 1.65f));
+        if (Policia)
+            animador.speed = Mathf.Clamp(velocidad / 1.25f, 0.68f, 2.2f);
+        else
+        {
+            paso += Mathf.InverseLerp(1.65f, 3.35f, pasoBase);
+            animador.speed = rapidezDePartida;
+        }
+
+        if (tiempo > 0f)
+            animador.SetFloat(Paso, paso, 0.12f, tiempo);
+        else
+            animador.SetFloat(Paso, paso);
     }
 
     public bool Toca(Vector3 anterior, Vector3 actual)

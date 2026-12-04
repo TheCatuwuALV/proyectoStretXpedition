@@ -48,8 +48,12 @@ public sealed class DistritoMisiones : MonoBehaviour
     private CursorLockMode bloqueoAnterior;
     private bool cursorAnterior;
     private RivalDelDistrito rivalActual;
+    private MenuDistrito menu;
+    private System.Action alSalirDelEstudio;
+    private DificultadRitmo dificultadDePartida;
 
     internal bool EnEncuentro => enEncuentro;
+    internal bool ExploracionPausada => EnEncuentro || (menu != null && menu.BloqueaJuego);
     internal bool InteraccionUsada => frameInteraccion == Time.frameCount;
     internal bool HayInteraccion => rem != null && estado != Pedido.Entregado
         && (scooter == null || scooter.PuedeInteractuar)
@@ -132,6 +136,22 @@ public sealed class DistritoMisiones : MonoBehaviour
             new Vector3(3.8f, 0f, 0f));
         remAnterior = rem.transform.position;
         inmunidadHasta = Time.time + 2f;
+        menu = gameObject.AddComponent<MenuDistrito>();
+        menu.Configurar(this, rem);
+    }
+
+    internal void PrepararPartida(DificultadRitmo modo)
+    {
+        dificultadDePartida = modo;
+        float rapidez = ModoDistrito.VelocidadRival(modo);
+        List<CancionRitmo> pistas = ModoDistrito.SortearCanciones();
+        for (int i = 0; i < rivales.Count; i++)
+        {
+            CancionRitmo pista = pistas.Count > 0 ? pistas[i % pistas.Count] : null;
+            rivales[i].ConfigurarPartida(rapidez, pista);
+        }
+        remAnterior = rem.transform.position;
+        inmunidadHasta = Time.time + 2f;
     }
 
     private void AgregarRival(Transform modelo, bool policia, Vector3 zona, Vector3 patrulla)
@@ -194,8 +214,14 @@ public sealed class DistritoMisiones : MonoBehaviour
 
     private void Update()
     {
-        if (rem == null || EnEncuentro)
+        if (rem == null || ExploracionPausada)
             return;
+
+        if (PulsoF2())
+        {
+            IniciarEncuentro(null);
+            return;
+        }
 
         Vector3 posicion = rem.transform.position;
         if (HayInteraccion && PulsoE())
@@ -287,6 +313,12 @@ public sealed class DistritoMisiones : MonoBehaviour
         ruedasAnteriores = ruedas;
     }
 
+    internal void AbrirEstudioDesdeInicio(System.Action retorno)
+    {
+        alSalirDelEstudio = retorno;
+        IniciarEncuentro(null);
+    }
+
     private void IniciarEncuentro(RivalDelDistrito rival)
     {
         enEncuentro = true;
@@ -316,25 +348,28 @@ public sealed class DistritoMisiones : MonoBehaviour
         cursorAnterior = Cursor.visible;
         Time.timeScale = 0f;
         Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = false;
+        Cursor.visible = true;
 
         escenaRitmica = SceneManager.CreateScene("EncuentroRitmico");
         var escenario = new GameObject("Encuentro de ritmo");
         SceneManager.MoveGameObjectToScene(escenario, escenaRitmica);
         SceneManager.SetActiveScene(escenaRitmica);
         ritmo = escenario.AddComponent<EncuentroRitmico>();
-        ritmo.Iniciar(rival.Policia, VolverAlBarrio);
+        ZonaRitmo zona = rival == null ? ZonaRitmo.Ambos
+            : rival.Policia ? ZonaRitmo.Policia : ZonaRitmo.Perro;
+        ritmo.Iniciar(zona, VolverAlBarrio, rival?.Pista, dificultadDePartida);
     }
 
-    private void VolverAlBarrio(bool ganado)
+    private void VolverAlBarrio(bool? ganado)
     {
-        if (!ganado && scooter != null)
+        if (ganado == false && scooter != null)
             scooter.CambiarBateria(-20f);
 
-        rivalActual.Reubicar();
+        rivalActual?.Reubicar();
         inmunidadHasta = Time.time + 4f;
         remAnterior = rem.transform.position;
-        Mostrar(ganado ? "Encuentro superado" : "Encuentro perdido · −20% de batería");
+        if (ganado.HasValue)
+            Mostrar(ganado.Value ? "Encuentro superado" : "Encuentro perdido · −20% de batería");
 
         ritmo.gameObject.SetActive(false);
         ritmo = null;
@@ -354,11 +389,14 @@ public sealed class DistritoMisiones : MonoBehaviour
         Time.timeScale = escalaAnterior;
         Cursor.lockState = bloqueoAnterior;
         Cursor.visible = cursorAnterior;
+        var retorno = alSalirDelEstudio;
+        alSalirDelEstudio = null;
+        retorno?.Invoke();
     }
 
     private void OnDestroy()
     {
-        if (enEncuentro)
+        if (enEncuentro && alSalirDelEstudio == null)
         {
             Time.timeScale = escalaAnterior;
             Cursor.lockState = bloqueoAnterior;
@@ -374,7 +412,7 @@ public sealed class DistritoMisiones : MonoBehaviour
 
     private void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || rem == null || EnEncuentro)
+        if (Event.current.type != EventType.Repaint || rem == null || ExploracionPausada)
             return;
 
         string objetivo = estado == Pedido.PorRecoger ? "Recoge el paquete en NOCHE"
@@ -382,6 +420,12 @@ public sealed class DistritoMisiones : MonoBehaviour
         Color acento = estado == Pedido.EnRuta ? Rosa : Cian;
         HudDistrito.Objetivo(objetivo, entregas, acento,
             estado == Pedido.Entregado ? -1f : Vector3.Distance(rem.transform.position, Objetivo));
+        HudDistrito.Caja(new Rect(16f, 79f, 148f, 24f), HudDistrito.Fondo);
+        HudDistrito.Escribir(new Rect(25f, 79f, 134f, 24f), "F2 · Estudio de ritmo",
+            HudDistrito.Secundario, 12);
+        HudDistrito.Caja(new Rect(171f, 79f, 106f, 24f), HudDistrito.Fondo);
+        HudDistrito.Escribir(new Rect(180f, 79f, 94f, 24f), "F1 · Inicio",
+            HudDistrito.Secundario, 12);
 
         if (scooter != null)
         {
@@ -411,6 +455,15 @@ public sealed class DistritoMisiones : MonoBehaviour
         return Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
 #else
         return Input.GetKeyDown(KeyCode.E);
+#endif
+    }
+
+    private static bool PulsoF2()
+    {
+#if ENABLE_INPUT_SYSTEM
+        return Keyboard.current != null && Keyboard.current.f2Key.wasPressedThisFrame;
+#else
+        return Input.GetKeyDown(KeyCode.F2);
 #endif
     }
 }
