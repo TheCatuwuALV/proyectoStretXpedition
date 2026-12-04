@@ -58,7 +58,7 @@ internal static class HudDistrito
         float x = (Screen.width - separacion) * 0.5f - ancho;
         float y = Screen.height - 96f;
         OpcionRuta(new Rect(x, y, ancho, 58f), "1 · " + TurnoReparto.Atajo,
-            $"~{Mathf.RoundToInt(metrosAtajo)} m · Patrulla del perro", new Color32(255, 196, 93, 255));
+            $"~{Mathf.RoundToInt(metrosAtajo)} m · Calles interiores", new Color32(255, 196, 93, 255));
         OpcionRuta(new Rect(x + ancho + separacion, y, ancho, 58f), "2 · " + TurnoReparto.Avenida,
             $"~{Mathf.RoundToInt(metrosAvenida)} m · Más batería", new Color32(132, 224, 255, 255));
     }

@@ -11,33 +11,31 @@ public sealed class DistritoMisiones : MonoBehaviour
     private const float RadioEntrega = 1.85f;
     private const float RadioCruce = 2.45f;
     private const float DistanciaFachada = 7.8f;
+    private const float RadioRecarga = 1.15f;
     private static readonly Color Cian = new Color32(65, 245, 229, 255);
     private static readonly Color Rosa = new Color32(255, 87, 172, 255);
     private static readonly Color Ambar = new Color32(255, 196, 93, 255);
 
     private readonly List<RivalDelDistrito> rivales = new List<RivalDelDistrito>();
     private readonly List<Camera> camarasPausadas = new List<Camera>();
+    private readonly List<Recarga> recargas = new List<Recarga>();
+    private readonly List<Transform> baches = new List<Transform>();
     private Collider[] collidersDelSuelo = System.Array.Empty<Collider>();
     private RemMovimiento rem;
     private SonidosRen sonidos;
     private ScooterConduccion scooter;
     private Transform paquete;
     private Transform marcadorOriginal;
-    private Transform recarga;
-    private Transform bache;
     private TurnoReparto turno;
     private SenalDelDistrito senalPedido;
-    private SenalDelDistrito senalCarga;
     private int encuentrosGanados;
     private int frameInteraccion = -1;
     private string aviso;
     private float hastaAviso;
-    private float reapareceRecarga;
     private float proximoBache;
     private float inmunidadHasta;
     private float hastaAlerta;
     private string nombreRival;
-    private bool enBache;
     private Vector3 ruedasAnteriores;
     private Vector3 remAnterior;
 
@@ -53,6 +51,20 @@ public sealed class DistritoMisiones : MonoBehaviour
     private MenuDistrito menu;
     private System.Action alSalirDelEstudio;
     private DificultadRitmo dificultadDePartida;
+
+    private sealed class Recarga
+    {
+        internal readonly Transform Modelo;
+        internal readonly SenalDelDistrito Senal;
+        internal float DisponibleDesde;
+
+        internal Recarga(Transform modelo, Transform distrito)
+        {
+            Modelo = modelo;
+            Senal = new SenalDelDistrito(distrito, "Recarga de batería", modelo.position,
+                RadioRecarga, Ambar, iluminar: true);
+        }
+    }
 
     internal bool EnEncuentro => enEncuentro;
     internal bool ExploracionPausada => EnEncuentro || (menu != null && menu.BloqueaJuego);
@@ -120,31 +132,33 @@ public sealed class DistritoMisiones : MonoBehaviour
 
         paquete = Buscar(piezas, "PaqueteReparto_FBX");
         marcadorOriginal = Buscar(piezas, "MarcadorEntrega_FBX");
-        recarga = Buscar(piezas, "BateriaRecogible_FBX");
-        bache = Buscar(piezas, "BacheAsfalto_FBX");
         Vector3 noche = EntradaDe(piezas, "01_Pequeno_Noche", new Vector3(12f, 0.12f, -12f));
         Vector3 edificio24H = EntradaDe(piezas, "02_Mediano_24H", new Vector3(-32f, 0.12f, 12f));
-        Vector3 luna = EntradaDe(piezas, "03_Grande_Luna", new Vector3(12f, 0.12f, 12f));
+        Vector3 luna = EntradaDe(piezas, "03_Grande_Luna", new Vector3(56f, 0.12f, 56f),
+            Vector3.forward);
         turno = new TurnoReparto(noche, edificio24H, luna,
-            new[] { Cruce(0.7f, -0.75f), Cruce(-4.8f, -2.8f), Cruce(-22f, -3.3f),
-                Cruce(-22f, 19.8f) },
-            new[] { Cruce(-28f, 22f), Cruce(8.3f, 22f) },
-            new[] { Cruce(4.7f, 19.8f), Cruce(4.7f, 4.1f), Cruce(4.7f, -3.1f) },
-            new[] { Cruce(41f, 20.5f), Cruce(41f, -3.6f) });
+            new[] { Cruce(-22f, 0f), Cruce(-22f, 20f) },
+            new[] { Cruce(-22f, 22f), Cruce(-22f, 44f), Cruce(44f, 44f), Cruce(44f, 63.8f) },
+            new[] { Cruce(44f, 63.8f), Cruce(44f, 44f), Cruce(44f, 0f) },
+            new[] { Cruce(66f, 66f), Cruce(88f, 66f), Cruce(88f, 0f), Cruce(44f, 0f) });
 
         senalPedido = new SenalDelDistrito(transform, "Objetivo de entrega", noche, RadioEntrega, Cian);
         ActualizarObjetivo();
-        if (recarga != null)
+        foreach (var pieza in piezas)
         {
-            recarga.position = Suelo(new Vector3(-3.8f, 0.12f, 6.5f));
-            senalCarga = new SenalDelDistrito(transform, "Recarga de batería", recarga.position, 1.15f,
-                Ambar, iluminar: true);
+            if (pieza.name.StartsWith("BateriaRecogible_FBX", System.StringComparison.Ordinal))
+            {
+                pieza.position = Suelo(pieza.position);
+                recargas.Add(new Recarga(pieza, transform));
+            }
+            else if (pieza.name.StartsWith("BacheAsfalto_FBX", System.StringComparison.Ordinal))
+                baches.Add(pieza);
         }
 
-        AgregarRival(Buscar(piezas, "Perro_FBX"), false, new Vector3(6.9f, 0.12f, 4.4f),
-            new Vector3(2.6f, 0f, 0.9f));
-        AgregarRival(Buscar(piezas, "Police_FBX"), true, new Vector3(-22f, 0.12f, 9.4f),
-            new Vector3(3.8f, 0f, 0f));
+        Physics.SyncTransforms();
+        var calles = new RedCalles(this, rem.transform, scooter != null ? scooter.RaizFisica : null);
+        AgregarRival(Buscar(piezas, "Perro_FBX"), calles, false, Cruce(11f, 0f));
+        AgregarRival(Buscar(piezas, "Police_FBX"), calles, true, Cruce(-22f, 11f));
         remAnterior = rem.transform.position;
         inmunidadHasta = Time.time + 2f;
         menu = gameObject.AddComponent<MenuDistrito>();
@@ -165,10 +179,10 @@ public sealed class DistritoMisiones : MonoBehaviour
         inmunidadHasta = Time.time + 2f;
     }
 
-    private void AgregarRival(Transform modelo, bool policia, Vector3 zona, Vector3 patrulla)
+    private void AgregarRival(Transform modelo, RedCalles calles, bool policia, Vector3 inicio)
     {
         if (modelo != null)
-            rivales.Add(new RivalDelDistrito(this, modelo, policia, Suelo(zona), patrulla));
+            rivales.Add(new RivalDelDistrito(this, calles, modelo, policia, inicio));
     }
 
     private static Transform Buscar(List<Transform> piezas, string nombre)
@@ -176,7 +190,7 @@ public sealed class DistritoMisiones : MonoBehaviour
         return piezas.Find(pieza => pieza.name == nombre);
     }
 
-    private Vector3 EntradaDe(List<Transform> piezas, string nombre, Vector3 cerca)
+    private Vector3 EntradaDe(List<Transform> piezas, string nombre, Vector3 cerca, Vector3? direccion = null)
     {
         // El barrio reutiliza los mismos edificios. Elegimos la instancia de esa manzana.
         Transform edificio = null;
@@ -193,8 +207,8 @@ public sealed class DistritoMisiones : MonoBehaviour
             }
         }
 
-        Vector3 frente = edificio != null ? edificio.position + edificio.forward * DistanciaFachada
-            : cerca + Vector3.forward * DistanciaFachada;
+        Vector3 frente = (edificio != null ? edificio.position : cerca)
+            + (direccion ?? (edificio != null ? edificio.forward : Vector3.forward)) * DistanciaFachada;
         return Suelo(frente);
     }
 
@@ -376,44 +390,66 @@ public sealed class DistritoMisiones : MonoBehaviour
         if (scooter == null)
             return;
 
-        if (recarga != null)
+        foreach (var recarga in recargas)
         {
-            if (!recarga.gameObject.activeSelf && Time.time >= reapareceRecarga)
+            GameObject modelo = recarga.Modelo.gameObject;
+            if (!modelo.activeSelf && Time.time >= recarga.DisponibleDesde)
             {
-                recarga.gameObject.SetActive(true);
-                senalCarga.Mostrar(true);
+                modelo.SetActive(true);
+                recarga.Senal.Mostrar(true);
             }
 
-            if (recarga.gameObject.activeSelf && scooter.Bateria <= 85f &&
-                Cerca(posicion, recarga.position, 1.15f))
+            if (modelo.activeSelf && scooter.Bateria <= 85f
+                && Cerca(posicion, recarga.Modelo.position, RadioRecarga))
             {
                 scooter.CambiarBateria(45f);
                 sonidos?.SonarRecarga();
-                recarga.gameObject.SetActive(false);
-                senalCarga.Mostrar(false);
-                reapareceRecarga = Time.time + 16f;
+                modelo.SetActive(false);
+                recarga.Senal.Mostrar(false);
+                recarga.DisponibleDesde = Time.time + 16f;
                 Mostrar("Batería de repuesto recogida");
             }
 
-            senalCarga.Actualizar(Time.time);
+            recarga.Senal.Actualizar(Time.time);
         }
 
         Vector3 ruedas = scooter.PosicionRuedas;
-        if (bache != null && scooter.EnMarcha)
+        Vector3 avance = Vector3.ProjectOnPlane(ruedas - ruedasAnteriores, Vector3.up);
+        if (scooter.EnMarcha && Time.time >= proximoBache && avance.sqrMagnitude > 0.0001f)
         {
-            Vector3 avance = Vector3.ProjectOnPlane(ruedas - ruedasAnteriores, Vector3.up);
-            if (!enBache && Time.time >= proximoBache && avance.sqrMagnitude > 0.0001f
-                && DistanciaAlRecorrido(bache.position, ruedasAnteriores, ruedas) < 0.72f)
+            foreach (var bache in baches)
             {
+                if (Mathf.Abs(ruedas.y - bache.position.y) >= 0.5f
+                    || Cerca(ruedasAnteriores, bache.position, 0.72f)
+                    || DistanciaAlRecorrido(bache.position, ruedasAnteriores, ruedas) >= 0.72f)
+                    continue;
+
                 scooter.PasarBache();
                 sonidos?.SonarBache();
                 proximoBache = Time.time + 0.8f;
                 Mostrar("Bache · −8% de batería");
+                break;
             }
         }
-
-        enBache = bache != null && Cerca(ruedas, bache.position, 0.72f);
         ruedasAnteriores = ruedas;
+    }
+
+    private Transform RecargaMasCercana(Vector3 posicion, out float metros)
+    {
+        Transform cercana = null;
+        float menorDistancia = float.PositiveInfinity;
+        foreach (var recarga in recargas)
+        {
+            Transform modelo = recarga.Modelo;
+            float distancia = (modelo.position - posicion).sqrMagnitude;
+            if (modelo.gameObject.activeSelf && distancia < menorDistancia)
+            {
+                cercana = modelo;
+                menorDistancia = distancia;
+            }
+        }
+        metros = cercana != null ? Mathf.Sqrt(menorDistancia) : -1f;
+        return cercana;
     }
 
     internal void AbrirEstudioDesdeInicio(System.Action retorno)
@@ -538,12 +574,9 @@ public sealed class DistritoMisiones : MonoBehaviour
         HudDistrito.Escribir(new Rect(180f, 79f, 94f, 24f), "F1 · Inicio",
             HudDistrito.Secundario, 12);
 
+        Transform recarga = RecargaMasCercana(rem.transform.position, out float metros);
         if (scooter != null)
-        {
-            bool cargaDisponible = recarga != null && recarga.gameObject.activeSelf;
-            float metros = cargaDisponible ? Vector3.Distance(rem.transform.position, recarga.position) : -1f;
             HudDistrito.Bateria(scooter.Bateria, metros);
-        }
 
         if (eligiendo)
             HudDistrito.ElegirRuta(turno.MetrosAtajo, turno.MetrosAvenida);
@@ -559,7 +592,7 @@ public sealed class DistritoMisiones : MonoBehaviour
         if (camara == null)
             return;
 
-        if (scooter != null && scooter.Bateria <= 25f && recarga != null && recarga.gameObject.activeSelf)
+        if (scooter != null && scooter.Bateria <= 25f && recarga != null)
             HudDistrito.Destino(camara, recarga.position, "RECARGA", Ambar);
         else if (turno.TieneObjetivo)
             HudDistrito.Destino(camara, turno.Objetivo, turno.NombreObjetivo.ToUpperInvariant(), acento);

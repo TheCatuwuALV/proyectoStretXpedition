@@ -8,6 +8,7 @@ public class ScooterConduccion : MonoBehaviour
     [SerializeField] private RemMovimiento rem;
     [SerializeField, Min(0.1f)] private float velocidadMaxima = 8f;
     [SerializeField, Min(0.1f)] private float velocidadImpulso = 11.5f;
+    [SerializeField, Min(0.1f)] private float velocidadReversa = 3f;
     [SerializeField, Min(0.1f)] private float aceleracion = 5f;
     [SerializeField, Min(0.1f)] private float frenado = 10f;
     [SerializeField, Min(0.1f)] private float giro = 105f;
@@ -44,6 +45,7 @@ public class ScooterConduccion : MonoBehaviour
     internal bool EnMarcha => estado == Estado.Conduciendo;
     internal bool PuedeInteractuar => estado == Estado.APie || estado == Estado.Conduciendo;
     internal Vector3 PosicionRuedas => vehiculo != null ? vehiculo.transform.position : transform.position;
+    internal Transform RaizFisica => vehiculo != null ? vehiculo.transform : transform;
     [SerializeField] private AudioClip sonidoImpulso;
     private AudioSource audioMotor;
     private AudioClip sonidoNormal;
@@ -118,7 +120,7 @@ public class ScooterConduccion : MonoBehaviour
             return;
         }
 
-        LeerControles(out bool interactuar, out bool avanzar, out bool frenar,
+        LeerControles(out bool interactuar, out float marcha, out bool frenar,
             out bool impulso, out float direccion);
         if (Distrito != null && Distrito.InteraccionUsada)
             interactuar = false;
@@ -126,20 +128,23 @@ public class ScooterConduccion : MonoBehaviour
         if (estado == Estado.APie && interactuar && PuedeSubir())
             IniciarSubida();
         else if (estado == Estado.Conduciendo && interactuar &&
-            velocidad < VelocidadParaBajar && vehiculo.isGrounded)
+            Mathf.Abs(velocidad) < VelocidadParaBajar && vehiculo.isGrounded)
             IniciarBajada();
 
         float tiempo = Time.deltaTime;
         bool conduciendo = estado == Estado.Conduciendo;
         float limiteImpulso = Mathf.Max(velocidadImpulso, velocidadMaxima);
-        bool acelerando = conduciendo && avanzar && !frenar && Bateria > 0f;
-        float objetivo = acelerando ? (impulso ? limiteImpulso : velocidadMaxima) : 0f;
-        float cambio = conduciendo && frenar ? frenado
-            : acelerando ? aceleracion * (impulso ? 1.35f : 1f) : aceleracion * 0.7f;
+        float objetivo = 0f;
+        float cambio = aceleracion * 0.7f;
+        bool conImpulso = false;
+        if (conduciendo)
+        {
+            (objetivo, cambio, conImpulso) = ResolverMarcha(marcha, frenar, impulso, limiteImpulso);
+        }
         velocidad = Mathf.MoveTowards(velocidad, objetivo, cambio * tiempo);
 
-        float viraje = conduciendo ? direccion * Mathf.Clamp01(velocidad / 2f) : 0f;
-        vehiculo.transform.Rotate(Vector3.up, viraje * giro * tiempo, Space.World);
+        float viraje = conduciendo ? direccion * Mathf.Clamp01(Mathf.Abs(velocidad) / 2f) : 0f;
+        vehiculo.transform.Rotate(Vector3.up, viraje * Mathf.Sign(velocidad) * giro * tiempo, Space.World);
         Vector3 antes = vehiculo.transform.position;
         caida = vehiculo.isGrounded && caida < 0f ? -2f : caida + Physics.gravity.y * tiempo;
         Vector3 movimiento = vehiculo.transform.forward * velocidad + Vector3.up * caida;
@@ -147,26 +152,39 @@ public class ScooterConduccion : MonoBehaviour
 
         Vector3 avance = Vector3.ProjectOnPlane(vehiculo.transform.position - antes, Vector3.up);
         if (conduciendo)
-            CambiarBateria(-avance.magnitude * (acelerando && impulso ? 0.6f : 0.38f));
+            CambiarBateria(-avance.magnitude * (conImpulso ? 0.6f : 0.38f));
 
         float velocidadReal = tiempo > 0f ? avance.magnitude / tiempo : 0f;
-        ActualizarAudioMotor(conduciendo && velocidadReal > 0.15f && Bateria > 0f,acelerando && impulso);
+        ActualizarAudioMotor(conduciendo && velocidadReal > 0.15f && Bateria > 0f, conImpulso);
 
         if (tiempo > 0f && (contacto & CollisionFlags.Sides) != 0)
-            velocidad = Mathf.Min(velocidad, velocidadReal);
+            velocidad = Mathf.Sign(velocidad) * Mathf.Min(Mathf.Abs(velocidad), velocidadReal);
 
         rapidezVisual = Mathf.MoveTowards(rapidezVisual,
             Mathf.Clamp01(velocidadReal / limiteImpulso), 3f * tiempo);
-        float intensidadPolvo = conduciendo && vehiculo.isGrounded
+        float intensidadPolvo = conduciendo && velocidad > 0f && vehiculo.isGrounded
             ? Mathf.InverseLerp(3.2f, limiteImpulso, velocidadReal) : 0f;
         visuales.Actualizar(Vector3.Dot(avance, vehiculo.transform.forward),
             viraje, rapidezVisual, intensidadPolvo, tiempo);
 
-        if (velocidad > VelocidadParaBajar)
+        if (Mathf.Abs(velocidad) > VelocidadParaBajar)
             salidaBloqueada = false;
 
         if (estado != Estado.APie)
             AnimarRem(tiempo);
+    }
+
+    private (float objetivo, float cambio, bool conImpulso) ResolverMarcha(
+        float marcha, bool frenar, bool impulso, float limiteImpulso)
+    {
+        if (frenar || velocidad * marcha < 0f)
+            return (0f, frenado, false);
+        if (marcha == 0f || Bateria <= 0f)
+            return (0f, aceleracion * 0.7f, false);
+        if (marcha < 0f)
+            return (-velocidadReversa, aceleracion, false);
+        return impulso ? (limiteImpulso, aceleracion * 1.35f, true)
+            : (velocidadMaxima, aceleracion, false);
     }
 
     private void ActualizarAudioMotor(bool enMovimiento, bool conImpulso)
@@ -385,31 +403,34 @@ public class ScooterConduccion : MonoBehaviour
         string aviso;
         if (estado == Estado.Conduciendo)
             aviso = salidaBloqueada ? "Busca un lugar libre para bajar"
-                : velocidad < VelocidadParaBajar && vehiculo.isGrounded ? "E · Bajar del scooter"
-                : "S · Frenar    Shift + W · Impulso";
+                : Mathf.Abs(velocidad) < VelocidadParaBajar && vehiculo.isGrounded
+                    ? "E · Bajar    S · Reversa"
+                    : "S · Reversa    Espacio · Frenar    Shift + W · Impulso";
         else if (estado == Estado.APie && PuedeSubir())
             aviso = "E · Subir al scooter";
         else
             return;
 
-        GUI.Box(new Rect((Screen.width - 290f) * 0.5f, Screen.height - 66f, 290f, 30f), aviso);
+        float ancho = Mathf.Min(410f, Screen.width - 24f);
+        GUI.Box(new Rect((Screen.width - ancho) * 0.5f, Screen.height - 66f, ancho, 30f), aviso);
     }
 
-    private static void LeerControles(out bool interactuar, out bool avanzar, out bool frenar,
+    private static void LeerControles(out bool interactuar, out float marcha, out bool frenar,
         out bool impulso, out float direccion)
     {
 #if ENABLE_INPUT_SYSTEM
         var teclado = Keyboard.current;
         interactuar = teclado != null && teclado.eKey.wasPressedThisFrame;
-        avanzar = teclado != null && teclado.wKey.isPressed;
-        frenar = teclado != null && teclado.sKey.isPressed;
+        marcha = (teclado != null && teclado.wKey.isPressed ? 1f : 0f)
+               - (teclado != null && teclado.sKey.isPressed ? 1f : 0f);
+        frenar = teclado != null && teclado.spaceKey.isPressed;
         impulso = teclado != null && (teclado.leftShiftKey.isPressed || teclado.rightShiftKey.isPressed);
         direccion = (teclado != null && teclado.dKey.isPressed ? 1f : 0f)
                   - (teclado != null && teclado.aKey.isPressed ? 1f : 0f);
 #else
         interactuar = Input.GetKeyDown(KeyCode.E);
-        avanzar = Input.GetKey(KeyCode.W);
-        frenar = Input.GetKey(KeyCode.S);
+        marcha = (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f);
+        frenar = Input.GetKey(KeyCode.Space);
         impulso = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         direccion = (Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f);
 #endif

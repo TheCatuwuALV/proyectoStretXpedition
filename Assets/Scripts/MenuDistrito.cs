@@ -8,7 +8,7 @@ public sealed class MenuDistrito : MonoBehaviour
 {
     private enum Fase { Distrito, Inicio, Estudio, Vuelo, Carga, Resumen }
     private const float DuracionVuelo = 2.55f;
-    private static readonly Vector3 CentroBarrio = new Vector3(0f, 2.5f, 0f);
+    private static readonly Vector3 CentroBarrio = new Vector3(22f, 2.5f, 22f);
     private static readonly Color Celeste = new Color32(132, 224, 255, 255);
     private static DificultadRitmo? siguiente;
 
@@ -167,7 +167,7 @@ public sealed class MenuDistrito : MonoBehaviour
         string[] controles =
         {
             "WASD para moverte · Shift para correr\nMouse para mirar · rueda para acercar y alejar",
-            "E para subir o bajar cuando esté detenido\nW acelera · A/D gira · S frena · Shift + W da impulso",
+            "E sube o baja al parar · A/D gira\nW avanza · S retrocede · Espacio frena\nShift + W activa el impulso",
             "E recoge y entrega · Sigue los marcadores\n1 o 2 para elegir la última ruta\nPasa sobre una batería para recargar",
             "G H K L al cruzar la línea de golpe\nF2 abre el estudio de mapas durante el reparto"
         };
@@ -314,7 +314,7 @@ public sealed class MenuDistrito : MonoBehaviour
             return;
 
         anguloMenu = Mathf.Repeat(anguloMenu + 2.6f * dt, 360f);
-        Vector3 recorrido = Quaternion.AngleAxis(anguloMenu, Vector3.up) * new Vector3(42f, 45f, -46f);
+        Vector3 recorrido = Quaternion.AngleAxis(anguloMenu, Vector3.up) * new Vector3(67f, 71f, -74f);
         Vector3 posicion = CentroBarrio + recorrido;
         camara.transform.SetPositionAndRotation(posicion, Quaternion.LookRotation(CentroBarrio - posicion));
         camara.fieldOfView = 56f;
