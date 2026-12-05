@@ -25,14 +25,18 @@ internal sealed class RivalDelDistrito
     private float velocidadVertical;
 
     public bool Policia { get; }
+    public ZonaRitmo Zona => Policia ? ZonaRitmo.Policia : ZonaRitmo.Perro;
     public CancionRitmo Pista { get; private set; }
     public bool SigueAlJugador { get; private set; }
     private float RadioEncuentro => Policia ? 0.78f : 0.92f;
 
-    public void ConfigurarPartida(float rapidez, CancionRitmo pista)
+    public void ConfigurarPartida(bool activo, float rapidez, CancionRitmo pista)
     {
         rapidezDePartida = rapidez;
         Pista = pista;
+        cuerpo.gameObject.SetActive(activo);
+        if (activo)
+            Reubicar();
     }
 
     public RivalDelDistrito(DistritoMisiones distrito, RedCalles calles, Transform modelo,
@@ -49,14 +53,15 @@ internal sealed class RivalDelDistrito
         cuerpo.SetPositionAndRotation(modelo.position, orientacionModelo);
         modelo.SetParent(cuerpo, true);
 
-        animador = modelo.GetComponentInChildren<Animator>();
+        animador = modelo.GetComponentInChildren<Animator>(true);
         if (animador != null && animador.applyRootMotion)
             animador.applyRootMotion = false;
 
         tienePaso = animador != null && animador.runtimeAnimatorController != null
             && System.Array.Exists(animador.parameters, p => p.nameHash == Paso
                 && p.type == AnimatorControllerParameterType.Float);
-        Reubicar();
+        cuerpo.gameObject.SetActive(false);
+        modelo.gameObject.SetActive(true);
     }
 
     public void Reubicar(Vector3? evitar = null)
@@ -81,7 +86,7 @@ internal sealed class RivalDelDistrito
     public void AlinearModelo()
     {
         // Las animaciones del FBX pueden incluir curvas en su Transform raíz.
-        if (modelo != null)
+        if (modelo != null && cuerpo.gameObject.activeInHierarchy)
             modelo.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
     }
 

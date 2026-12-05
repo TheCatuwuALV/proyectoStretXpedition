@@ -74,21 +74,36 @@ public sealed class EncuentroRitmico : MonoBehaviour
 
     private void AbrirPistaDelRival(CancionRitmo pista, DificultadRitmo nivel)
     {
-        var mapa = pista?.Obtener(nivel);
-        AudioClip clip = pista == null ? null
-            : Resources.Load<AudioClip>(ModoDistrito.RutaPistas + pista.id);
-        if (clip == null || mapa == null || mapa.CantidadJugable == 0)
+        if (pista?.ObtenerJugable(nivel, zona) == null)
         {
-            ui.Pantalla("ENCUENTRO", "Pista no disponible",
-                "Revisa que los audios del menú estén importados en el proyecto.", Cerrar);
+            ui.Pantalla("ENCUENTRO", "Mapa no disponible",
+                "Este rival necesita un mapa con notas para su dificultad.", Cerrar);
             return;
         }
 
-        pista.duracion = clip.length;
-        BancoRitmo.Normalizar(pista);
-        audio.clip = clip;
-        seleccion = pista;
-        IniciarPartida(mapa, false);
+        Esperar("Preparando el encuentro…");
+        StartCoroutine(BancoRitmo.AbrirPista(pista, (clip, error) =>
+        {
+            if (clip == null)
+            {
+                ui.Pantalla("ENCUENTRO", "Pista no disponible", error, Cerrar);
+                return;
+            }
+
+            PonerAudio(clip, pista);
+            pista.duracion = clip.length;
+            BancoRitmo.Normalizar(pista);
+            MapaRitmo mapa = pista.ObtenerJugable(nivel, zona);
+            if (mapa == null)
+            {
+                ui.Pantalla("ENCUENTRO", "Mapa no disponible",
+                    "El tramo necesita notas dentro del audio.", Cerrar);
+                return;
+            }
+
+            seleccion = pista;
+            IniciarPartida(mapa, false);
+        }));
     }
 
     private bool Disponible(MapaRitmo mapa)
@@ -156,13 +171,14 @@ public sealed class EncuentroRitmico : MonoBehaviour
         string detalle = seleccion == null ? "Importa audio para crear el primer mapa."
             : mapa == null || mapa.CantidadJugable == 0 ? "Agrega notas de esta dificultad en el editor."
             : !mapa.SirvePara(zona) ? "Este mapa está asignado a otro encuentro."
-            : $"{mapa.CantidadJugable} notas   ·   {EditorMapaRitmo.Tiempo(mapa.inicio)} — {EditorMapaRitmo.Tiempo(mapa.fin)}";
+            : $"{mapa.CantidadJugable} notas   ·   {EditorMapaRitmo.Encuentro(mapa.encuentro)}\n"
+                + $"{EditorMapaRitmo.Tiempo(mapa.inicio)} — {EditorMapaRitmo.Tiempo(mapa.fin)}";
         ui.Etiqueta(detalle, 682, 394, 515, 91, 19, InterfazRitmo.Gris);
         ui.Boton("Editar mapa", 682, 541, 232, 49,
             seleccion != null ? () => CargarAudio(AbrirEditor) : null);
         ui.Boton(soloEstudio ? "Probar mapa" : "Jugar", 931, 541, 279, 49,
             Disponible(mapa) ? () => CargarAudio(() => IniciarPartida(mapa, false)) : null, true);
-        ui.Etiqueta(aviso ?? "Tus canciones y mapas se guardan en este equipo.",
+        ui.Etiqueta(aviso ?? "Tus mapas guardados con notas entran al sorteo de la próxima partida.",
             42, 645, 1196, 35, 16, aviso == null ? InterfazRitmo.Gris : InterfazRitmo.Rosa);
     }
 
@@ -310,7 +326,7 @@ public sealed class EncuentroRitmico : MonoBehaviour
 
         CancionRitmo item = seleccion;
         Esperar("Abriendo el audio…");
-        StartCoroutine(BancoRitmo.AbrirAudio(BancoRitmo.RutaAudio(item), (clip, error) =>
+        StartCoroutine(BancoRitmo.AbrirPista(item, (clip, error) =>
         {
             if (clip == null)
             {
@@ -328,15 +344,16 @@ public sealed class EncuentroRitmico : MonoBehaviour
 
     private void Esperar(string mensaje)
     {
-        ui.Pantalla("AUDIO LOCAL", mensaje, "", Cerrar);
+        ui.Pantalla(soloEstudio ? "AUDIO LOCAL" : "ENCUENTRO", mensaje, "", Cerrar);
     }
 
     private void PonerAudio(AudioClip clip, CancionRitmo cancion)
     {
         audio.Stop();
+        audio.clip = null;
         if (audioLocal != null)
             Destroy(audioLocal);
-        audioLocal = clip;
+        audioLocal = cancion.EsLocal ? clip : null;
         audio.clip = clip;
         cargada = cancion;
     }

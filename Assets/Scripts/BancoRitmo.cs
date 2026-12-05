@@ -63,9 +63,17 @@ internal sealed class CancionRitmo
     public float duracion;
     public List<MapaRitmo> mapas = new List<MapaRitmo>();
 
+    public bool EsLocal => Guid.TryParseExact(id, "N", out _);
+
     public MapaRitmo Obtener(DificultadRitmo dificultad)
     {
         return mapas.Find(m => m.dificultad == dificultad);
+    }
+
+    public MapaRitmo ObtenerJugable(DificultadRitmo dificultad, ZonaRitmo zona)
+    {
+        MapaRitmo mapa = Obtener(dificultad);
+        return mapa != null && mapa.SirvePara(zona) && mapa.CantidadJugable > 0 ? mapa : null;
     }
 
     public MapaRitmo Preparar(DificultadRitmo dificultad)
@@ -82,7 +90,35 @@ internal sealed class CancionRitmo
 
 internal static class BancoRitmo
 {
+    private const string RutaPistas = "RitmoBase/";
+
+    [Serializable]
+    private sealed class Repertorio
+    {
+        public List<CancionRitmo> pistas;
+    }
+
     public static string Carpeta => Path.Combine(Application.persistentDataPath, "MapasRitmo");
+
+    public static List<CancionRitmo> CargarRepertorio()
+    {
+        TextAsset archivo = Resources.Load<TextAsset>(RutaPistas + "Catalogo");
+        var repertorio = archivo != null ? JsonUtility.FromJson<Repertorio>(archivo.text) : null;
+        var pistas = repertorio?.pistas ?? new List<CancionRitmo>();
+        pistas.RemoveAll(pista => pista == null || string.IsNullOrEmpty(pista.id));
+        foreach (var pista in pistas)
+            Normalizar(pista);
+
+        try
+        {
+            pistas.AddRange(Cargar());
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Debug.LogWarning("No se pudo abrir la carpeta de música local.");
+        }
+        return pistas;
+    }
 
     public static AudioType Tipo(string extension)
     {
@@ -198,7 +234,34 @@ internal static class BancoRitmo
             File.Move(borrador, destino);
     }
 
-    public static IEnumerator AbrirAudio(string ruta, Action<AudioClip, string> despues)
+    public static IEnumerator AbrirPista(CancionRitmo cancion, Action<AudioClip, string> despues,
+        bool fondo = false)
+    {
+        if (cancion.EsLocal)
+        {
+            yield return AbrirAudio(RutaAudio(cancion), despues, fondo);
+            yield break;
+        }
+
+        AudioClip clip = null;
+        if (fondo)
+        {
+            var completa = Resources.LoadAsync<AudioClip>(RutaPistas + "Fondo/" + cancion.id);
+            yield return completa;
+            clip = completa.asset as AudioClip;
+        }
+        if (clip == null)
+        {
+            var tramo = Resources.LoadAsync<AudioClip>(RutaPistas + cancion.id);
+            yield return tramo;
+            clip = tramo.asset as AudioClip;
+        }
+
+        despues(clip, clip == null ? "No se encontró el audio de esta pista." : null);
+    }
+
+    public static IEnumerator AbrirAudio(string ruta, Action<AudioClip, string> despues,
+        bool conservarComprimido = false)
     {
         AudioType tipo = Tipo(Path.GetExtension(ruta));
         if (tipo == AudioType.UNKNOWN || !File.Exists(ruta))
@@ -219,7 +282,7 @@ internal static class BancoRitmo
         {
             var datos = (DownloadHandlerAudioClip)solicitud.downloadHandler;
             datos.streamAudio = false;
-            datos.compressed = false;
+            datos.compressed = conservarComprimido;
             yield return solicitud.SendWebRequest();
             AudioClip clip = solicitud.result == UnityWebRequest.Result.Success ? datos.audioClip : null;
             if (clip == null || clip.samples == 0 || clip.loadState == AudioDataLoadState.Failed)

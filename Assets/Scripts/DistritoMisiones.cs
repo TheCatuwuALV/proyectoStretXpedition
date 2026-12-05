@@ -28,6 +28,7 @@ public sealed class DistritoMisiones : MonoBehaviour
     private Transform marcadorOriginal;
     private TurnoReparto turno;
     private MinimapaDistrito minimapa;
+    private MusicaDistrito musica;
     private SenalDelDistrito senalPedido;
     private int encuentrosGanados;
     private int frameInteraccion = -1;
@@ -159,8 +160,9 @@ public sealed class DistritoMisiones : MonoBehaviour
         Physics.SyncTransforms();
         var calles = new RedCalles(this, rem.transform, scooter != null ? scooter.RaizFisica : null);
         minimapa = new MinimapaDistrito(calles, collidersDelSuelo, piezas, noche, edificio24H, luna);
-        AgregarRival(Buscar(piezas, "Perro_FBX"), calles, false, Cruce(11f, 0f));
-        AgregarRival(Buscar(piezas, "Police_FBX"), calles, true, Cruce(-22f, 11f));
+        PrepararRivales(calles, Buscar(piezas, "Perro_FBX"), Buscar(piezas, "Police_FBX"));
+        musica = gameObject.AddComponent<MusicaDistrito>();
+        musica.ActualizarRepertorio(BancoRitmo.CargarRepertorio());
         remAnterior = rem.transform.position;
         inmunidadHasta = Time.time + 2f;
         menu = gameObject.AddComponent<MenuDistrito>();
@@ -171,20 +173,32 @@ public sealed class DistritoMisiones : MonoBehaviour
     {
         dificultadDePartida = modo;
         float rapidez = ModoDistrito.VelocidadRival(modo);
-        List<CancionRitmo> pistas = ModoDistrito.SortearCanciones();
+        int cantidad = ModoDistrito.CantidadRivales(modo);
+        List<CancionRitmo> repertorio = BancoRitmo.CargarRepertorio();
+        var asignadas = new HashSet<string>();
         for (int i = 0; i < rivales.Count; i++)
         {
-            CancionRitmo pista = pistas.Count > 0 ? pistas[i % pistas.Count] : null;
-            rivales[i].ConfigurarPartida(rapidez, pista);
+            RivalDelDistrito rival = rivales[i];
+            bool activo = i < cantidad;
+            CancionRitmo pista = activo
+                ? ModoDistrito.SortearPista(repertorio, modo, rival.Zona, asignadas) : null;
+            rival.ConfigurarPartida(activo, rapidez, pista);
         }
         remAnterior = rem.transform.position;
         inmunidadHasta = Time.time + 2f;
     }
 
-    private void AgregarRival(Transform modelo, RedCalles calles, bool policia, Vector3 inicio)
+    private void PrepararRivales(RedCalles calles, Transform perro, Transform policia)
     {
-        if (modelo != null)
-            rivales.Add(new RivalDelDistrito(this, calles, modelo, policia, inicio));
+        Transform primero = perro != null ? perro : policia;
+        if (primero == null)
+            return;
+
+        Transform segundo = perro != null && policia != null ? policia : Instantiate(primero, primero.parent);
+        Transform tercero = Instantiate(primero, primero.parent);
+        rivales.Add(new RivalDelDistrito(this, calles, primero, perro == null, Cruce(11f, 0f)));
+        rivales.Add(new RivalDelDistrito(this, calles, segundo, policia != null, Cruce(-22f, 11f)));
+        rivales.Add(new RivalDelDistrito(this, calles, tercero, perro == null, Cruce(44f, 33f)));
     }
 
     private static Transform Buscar(List<Transform> piezas, string nombre)
@@ -472,6 +486,7 @@ public sealed class DistritoMisiones : MonoBehaviour
     {
         enEncuentro = true;
         rivalActual = rival;
+        musica.Pausar();
         hastaAlerta = 0f;
         scooter?.DetenerParaEncuentro();
         moverAlRegreso = rem.enabled;
@@ -505,13 +520,13 @@ public sealed class DistritoMisiones : MonoBehaviour
         SceneManager.MoveGameObjectToScene(escenario, escenaRitmica);
         SceneManager.SetActiveScene(escenaRitmica);
         ritmo = escenario.AddComponent<EncuentroRitmico>();
-        ZonaRitmo zona = rival == null ? ZonaRitmo.Ambos
-            : rival.Policia ? ZonaRitmo.Policia : ZonaRitmo.Perro;
+        ZonaRitmo zona = rival?.Zona ?? ZonaRitmo.Ambos;
         ritmo.Iniciar(zona, VolverAlBarrio, rival?.Pista, dificultadDePartida);
     }
 
     private void VolverAlBarrio(bool? ganado)
     {
+        bool desdeEstudio = rivalActual == null;
         if (ganado == false && scooter != null)
             scooter.CambiarBateria(-20f);
         if (ganado == true && rivalActual != null)
@@ -542,6 +557,9 @@ public sealed class DistritoMisiones : MonoBehaviour
         Time.timeScale = escalaAnterior;
         Cursor.lockState = bloqueoAnterior;
         Cursor.visible = cursorAnterior;
+        if (desdeEstudio)
+            musica.ActualizarRepertorio(BancoRitmo.CargarRepertorio());
+        musica.Continuar();
         var retorno = alSalirDelEstudio;
         alSalirDelEstudio = null;
         retorno?.Invoke();

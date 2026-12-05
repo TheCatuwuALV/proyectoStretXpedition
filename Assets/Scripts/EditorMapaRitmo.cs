@@ -300,7 +300,9 @@ internal sealed class EditorMapaRitmo
                 item.Ordenar();
             BancoRitmo.Guardar(cancion);
             cambios = false;
-            Notificar("Mapa guardado en este equipo");
+            Notificar(mapa.CantidadJugable > 0
+                ? "Guardado · Disponible para la próxima partida"
+                : "Guardado · Agrega notas al tramo para usarlo en partida");
             return true;
         }
         catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
@@ -317,7 +319,7 @@ internal sealed class EditorMapaRitmo
 
     internal static string Nivel(DificultadRitmo nivel)
     {
-        return nivel == DificultadRitmo.Facil ? "Fácil" : nivel == DificultadRitmo.Medio ? "Medio" : "Difícil";
+        return ModoDistrito.Nombre(nivel);
     }
 
     internal static string Encuentro(ZonaRitmo zona)
