@@ -167,7 +167,7 @@ public sealed class MenuDistrito : MonoBehaviour
         string[] controles =
         {
             "WASD para moverte · Shift para correr\nMouse para mirar · rueda para acercar y alejar\nM cambia el tamaño del mapa",
-            "E sube o baja al parar · A/D gira\nW avanza · S retrocede · Espacio frena\nShift + W activa el impulso",
+            "E sube o baja al parar · A/D gira\nW avanza · S retrocede · Espacio frena\nShift + W impulsa · Choque con auto −5 batería",
             "E recoge y entrega · Evita baches con el frágil\n1 o 2 elige la ruta e inicia el cronómetro\nPasa sobre una batería para recargar",
             "G H K L al cruzar la línea de golpe\nF2 abre el estudio de mapas durante el reparto"
         };

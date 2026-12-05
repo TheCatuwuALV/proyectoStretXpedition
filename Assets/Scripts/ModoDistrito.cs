@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -15,11 +16,12 @@ internal static class ModoDistrito
 
     internal static string Descripcion(DificultadRitmo modo)
     {
+        int rivales = CantidadRivales(modo);
         switch (modo)
         {
-            case DificultadRitmo.Medio: return "2 enemigos · Persecuciones más activas";
-            case DificultadRitmo.Dificil: return "3 enemigos · Persecuciones rápidas";
-            default: return "1 enemigo · Patrulla más lenta";
+            case DificultadRitmo.Medio: return $"{rivales} enemigos · Persecuciones más activas";
+            case DificultadRitmo.Dificil: return $"{rivales} enemigos · Persecuciones rápidas";
+            default: return $"{rivales} enemigos · Patrullas más lentas";
         }
     }
 
@@ -27,9 +29,9 @@ internal static class ModoDistrito
     {
         switch (modo)
         {
-            case DificultadRitmo.Medio: return 2;
-            case DificultadRitmo.Dificil: return 3;
-            default: return 1;
+            case DificultadRitmo.Medio: return 3;
+            case DificultadRitmo.Dificil: return 4;
+            default: return 2;
         }
     }
 
@@ -43,17 +45,27 @@ internal static class ModoDistrito
         }
     }
 
-    internal static CancionRitmo SortearPista(List<CancionRitmo> repertorio, DificultadRitmo modo,
-        ZonaRitmo zona, HashSet<string> asignadas)
+    internal static (int inicial, int maximo, float intervalo) Trafico(DificultadRitmo modo)
     {
-        var compatibles = repertorio.FindAll(pista => pista.ObtenerJugable(modo, zona) != null);
-        var libres = compatibles.FindAll(pista => !asignadas.Contains(pista.id));
-        var candidatas = libres.Count > 0 ? libres : compatibles;
-        if (candidatas.Count == 0)
+        switch (modo)
+        {
+            case DificultadRitmo.Medio: return (5, 9, 6f);
+            case DificultadRitmo.Dificil: return (7, 13, 3.5f);
+            default: return (3, 6, 10f);
+        }
+    }
+
+    internal static CancionRitmo SortearPista(List<CancionRitmo> disponibles, DificultadRitmo modo,
+        ZonaRitmo zona)
+    {
+        var compatibles = disponibles.FindAll(pista => pista.ObtenerJugable(modo, zona) != null);
+        if (compatibles.Count == 0)
             return null;
 
-        CancionRitmo elegida = candidatas[Random.Range(0, candidatas.Count)];
-        asignadas.Add(elegida.id);
+        CancionRitmo elegida = compatibles[UnityEngine.Random.Range(0, compatibles.Count)];
+        string titulo = elegida.titulo.Trim();
+        disponibles.RemoveAll(pista => pista.id == elegida.id
+            || string.Equals(pista.titulo.Trim(), titulo, StringComparison.OrdinalIgnoreCase));
         return elegida;
     }
 }

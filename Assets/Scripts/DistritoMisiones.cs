@@ -29,6 +29,7 @@ public sealed class DistritoMisiones : MonoBehaviour
     private TurnoReparto turno;
     private MinimapaDistrito minimapa;
     private MusicaDistrito musica;
+    private TraficoDistrito trafico;
     private SenalDelDistrito senalPedido;
     private int encuentrosGanados;
     private int frameInteraccion = -1;
@@ -161,6 +162,8 @@ public sealed class DistritoMisiones : MonoBehaviour
         var calles = new RedCalles(this, rem.transform, scooter != null ? scooter.RaizFisica : null);
         minimapa = new MinimapaDistrito(calles, collidersDelSuelo, piezas, noche, edificio24H, luna);
         PrepararRivales(calles, Buscar(piezas, "Perro_FBX"), Buscar(piezas, "Police_FBX"));
+        trafico = gameObject.AddComponent<TraficoDistrito>();
+        trafico.Configurar(this, calles, piezas, rem, scooter);
         musica = gameObject.AddComponent<MusicaDistrito>();
         musica.ActualizarRepertorio(BancoRitmo.CargarRepertorio());
         remAnterior = rem.transform.position;
@@ -174,16 +177,16 @@ public sealed class DistritoMisiones : MonoBehaviour
         dificultadDePartida = modo;
         float rapidez = ModoDistrito.VelocidadRival(modo);
         int cantidad = ModoDistrito.CantidadRivales(modo);
-        List<CancionRitmo> repertorio = BancoRitmo.CargarRepertorio();
-        var asignadas = new HashSet<string>();
+        List<CancionRitmo> pistasDisponibles = BancoRitmo.CargarRepertorio();
         for (int i = 0; i < rivales.Count; i++)
         {
             RivalDelDistrito rival = rivales[i];
             bool activo = i < cantidad;
             CancionRitmo pista = activo
-                ? ModoDistrito.SortearPista(repertorio, modo, rival.Zona, asignadas) : null;
+                ? ModoDistrito.SortearPista(pistasDisponibles, modo, rival.Zona) : null;
             rival.ConfigurarPartida(activo, rapidez, pista);
         }
+        trafico.Iniciar(modo);
         remAnterior = rem.transform.position;
         inmunidadHasta = Time.time + 2f;
     }
@@ -196,9 +199,11 @@ public sealed class DistritoMisiones : MonoBehaviour
 
         Transform segundo = perro != null && policia != null ? policia : Instantiate(primero, primero.parent);
         Transform tercero = Instantiate(primero, primero.parent);
+        Transform cuarto = Instantiate(primero, primero.parent);
         rivales.Add(new RivalDelDistrito(this, calles, primero, perro == null, Cruce(11f, 0f)));
         rivales.Add(new RivalDelDistrito(this, calles, segundo, policia != null, Cruce(-22f, 11f)));
         rivales.Add(new RivalDelDistrito(this, calles, tercero, perro == null, Cruce(44f, 33f)));
+        rivales.Add(new RivalDelDistrito(this, calles, cuarto, perro == null, Cruce(22f, -22f)));
     }
 
     private static Transform Buscar(List<Transform> piezas, string nombre)
@@ -456,6 +461,16 @@ public sealed class DistritoMisiones : MonoBehaviour
             }
         }
         ruedasAnteriores = ruedas;
+    }
+
+    internal void ChoqueConTrafico()
+    {
+        if (scooter == null || ExploracionPausada)
+            return;
+
+        scooter.CambiarBateria(-5f);
+        sonidos?.SonarBache();
+        Mostrar("Choque con un auto · −5 de batería");
     }
 
     private Transform RecargaMasCercana(Vector3 posicion, out float metros)

@@ -6,7 +6,7 @@ internal sealed class MinimapaDistrito
     private const int Resolucion = 384;
     private const int ResolucionLocal = 112;
     private const float AlcanceLocal = 52f;
-    private const float DiametroMaximo = 88f;
+    private const float DiametroMaximo = 104f;
     private static readonly Vector2 CentroLocal = Vector2.one * ((ResolucionLocal - 1) * 0.5f);
     private static readonly Color32 Asfalto = new Color32(43, 63, 82, 255);
     private static readonly Color32 Manzana = new Color32(19, 31, 47, 255);
@@ -330,7 +330,7 @@ internal sealed class MinimapaDistrito
 
         planoCircular.SetPixels32(pixelesLocales);
         planoCircular.Apply(false, false);
-        float lado = Mathf.Clamp(Mathf.Round(Screen.height * 0.115f), 44f, DiametroMaximo);
+        float lado = Mathf.Clamp(Mathf.Round(Screen.height * 0.132f), 50f, DiametroMaximo);
         var rect = new Rect(Screen.width - lado - 16f, 90f, lado, lado);
         GUI.DrawTexture(rect, planoCircular);
         HudDistrito.Escribir(new Rect(rect.center.x - 7f, rect.y + 3f, 14f, 12f),
