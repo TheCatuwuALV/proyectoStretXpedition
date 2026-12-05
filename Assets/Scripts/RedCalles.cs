@@ -74,6 +74,21 @@ internal sealed class RedCalles
             vecinos.Add(destino);
     }
 
+    internal IEnumerable<(Vector3 desde, Vector3 hasta)> Tramos
+    {
+        get
+        {
+            for (int i = 0; i < nodos.Count; i++)
+            {
+                foreach (int vecino in conexiones[i])
+                {
+                    if (vecino > i)
+                        yield return (nodos[i], nodos[vecino]);
+                }
+            }
+        }
+    }
+
     internal bool PasoLibre(Vector3 desde, Vector3 hasta)
     {
         Vector3 avance = hasta - desde;

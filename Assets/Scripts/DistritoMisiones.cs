@@ -27,6 +27,7 @@ public sealed class DistritoMisiones : MonoBehaviour
     private Transform paquete;
     private Transform marcadorOriginal;
     private TurnoReparto turno;
+    private MinimapaDistrito minimapa;
     private SenalDelDistrito senalPedido;
     private int encuentrosGanados;
     private int frameInteraccion = -1;
@@ -157,6 +158,7 @@ public sealed class DistritoMisiones : MonoBehaviour
 
         Physics.SyncTransforms();
         var calles = new RedCalles(this, rem.transform, scooter != null ? scooter.RaizFisica : null);
+        minimapa = new MinimapaDistrito(calles, collidersDelSuelo, piezas, noche, edificio24H, luna);
         AgregarRival(Buscar(piezas, "Perro_FBX"), calles, false, Cruce(11f, 0f));
         AgregarRival(Buscar(piezas, "Police_FBX"), calles, true, Cruce(-22f, 11f));
         remAnterior = rem.transform.position;
@@ -272,6 +274,7 @@ public sealed class DistritoMisiones : MonoBehaviour
         if (rem == null || ExploracionPausada)
             return;
 
+        turno.ContarTiempo(Time.deltaTime);
         if (PulsoF2())
         {
             IniciarEncuentro(null);
@@ -289,6 +292,10 @@ public sealed class DistritoMisiones : MonoBehaviour
                 return;
         }
 
+        if (PulsoMapa())
+            minimapa.Ampliado = !minimapa.Ampliado;
+        Transform recarga = RecargaMasCercana(posicion, out _);
+        minimapa.Actualizar(turno, Suelo(posicion), recarga, BateriaBaja);
         senalPedido.Actualizar(Time.time);
 
         bool puedeEncontrarse = Time.time >= inmunidadHasta;
@@ -328,7 +335,7 @@ public sealed class DistritoMisiones : MonoBehaviour
         {
             if (PulsoRuta(out bool atajo))
             {
-                turno.Elegir(atajo);
+                turno.Elegir(atajo, dificultadDePartida);
                 ActualizarObjetivo();
             }
         }
@@ -347,13 +354,15 @@ public sealed class DistritoMisiones : MonoBehaviour
             turno.Recoger();
             sonidos?.SonarPaquete();
             if (turno.Estado != TurnoReparto.Etapa.ElegirRuta)
-                Mostrar("Paquete recogido");
+                Mostrar(turno.LlevaFragil ? "Paquete frágil · Evita los baches" : "Paquete recogido");
         }
         else
         {
+            bool eraFragil = turno.LlevaFragil;
             turno.Entregar();
             sonidos?.SonarEntrega();
-            Mostrar($"Entrega completada · {turno.Entregas}/{TurnoReparto.TotalEntregas}");
+            Mostrar(eraFragil ? $"Paquete entregado · {turno.Integridad}% de integridad"
+                : $"Entrega completada · {turno.Entregas}/{TurnoReparto.TotalEntregas}");
         }
         ActualizarObjetivo();
 
@@ -427,7 +436,8 @@ public sealed class DistritoMisiones : MonoBehaviour
                 scooter.PasarBache();
                 sonidos?.SonarBache();
                 proximoBache = Time.time + 0.8f;
-                Mostrar("Bache · −8% de batería");
+                int dano = turno.DanarPaquete();
+                Mostrar(dano > 0 ? $"Bache · −8% batería · −{dano}% integridad" : "Bache · −8% de batería");
                 break;
             }
         }
@@ -539,6 +549,7 @@ public sealed class DistritoMisiones : MonoBehaviour
 
     private void OnDestroy()
     {
+        minimapa?.Liberar();
         if (enEncuentro && alSalirDelEstudio == null)
         {
             Time.timeScale = escalaAnterior;
@@ -578,8 +589,23 @@ public sealed class DistritoMisiones : MonoBehaviour
         if (scooter != null)
             HudDistrito.Bateria(scooter.Bateria, metros);
 
+        if (turno.LlevaFragil)
+            HudDistrito.PaqueteFragil(turno.Integridad);
+        if (turno.LlevaUrgente)
+            HudDistrito.Cronometro(turno);
+
+        var camara = Camera.main;
+        if (camara != null && !minimapa.Ampliado && !eligiendo)
+        {
+            if (BateriaBaja && recarga != null)
+                HudDistrito.Destino(camara, recarga.position, "RECARGA", Ambar);
+            else if (turno.TieneObjetivo)
+                HudDistrito.Destino(camara, turno.Objetivo, turno.NombreObjetivo.ToUpperInvariant(), acento);
+        }
+
+        minimapa.Dibujar(turno, rem.transform, recarga, BateriaBaja);
         if (eligiendo)
-            HudDistrito.ElegirRuta(turno.MetrosAtajo, turno.MetrosAvenida);
+            HudDistrito.ElegirRuta(turno, dificultadDePartida);
         else
         {
             if (HayInteraccion)
@@ -588,17 +614,19 @@ public sealed class DistritoMisiones : MonoBehaviour
                 HudDistrito.Aviso(aviso);
         }
 
-        var camara = Camera.main;
-        if (camara == null)
-            return;
-
-        if (scooter != null && scooter.Bateria <= 25f && recarga != null)
-            HudDistrito.Destino(camara, recarga.position, "RECARGA", Ambar);
-        else if (turno.TieneObjetivo)
-            HudDistrito.Destino(camara, turno.Objetivo, turno.NombreObjetivo.ToUpperInvariant(), acento);
-
         if (Time.time < hastaAlerta)
             HudDistrito.AlertaRival(nombreRival, Ambar);
+    }
+
+    private bool BateriaBaja => scooter != null && scooter.Bateria <= 25f;
+
+    private static bool PulsoMapa()
+    {
+#if ENABLE_INPUT_SYSTEM
+        return Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame;
+#else
+        return Input.GetKeyDown(KeyCode.M);
+#endif
     }
 
     private static bool PulsoE()

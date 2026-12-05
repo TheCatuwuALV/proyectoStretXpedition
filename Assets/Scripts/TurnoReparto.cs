@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 internal sealed class TurnoReparto
@@ -7,6 +8,7 @@ internal sealed class TurnoReparto
     internal const int TotalEntregas = 3;
     internal const string Atajo = "Atajo";
     internal const string Avenida = "Avenida";
+    internal const int DanoPorBache = 20;
     private static readonly string[] nombres = { "NOCHE", "24H", "LUNA" };
 
     private readonly Vector3[] edificios;
@@ -21,6 +23,13 @@ internal sealed class TurnoReparto
     internal string RutaFinal { get; private set; }
     internal float MetrosAtajo { get; }
     internal float MetrosAvenida { get; }
+    internal int Integridad { get; private set; } = 100;
+    internal double TiempoTurno { get; private set; }
+    internal double TiempoUrgente { get; private set; }
+    internal int LimiteUrgente { get; private set; }
+    internal bool UrgenteATiempo => LimiteUrgente > 0 && TiempoUrgente <= LimiteUrgente;
+    internal bool LlevaFragil => Entregas == 1 && Estado == Etapa.Entregar;
+    internal bool LlevaUrgente => Entregas == TotalEntregas - 1 && Estado == Etapa.Entregar;
 
     private int Recogida => Entregas % TotalEntregas;
     private int Destino => (Entregas + 1) % TotalEntregas;
@@ -29,6 +38,7 @@ internal sealed class TurnoReparto
     internal bool PuedeUsarE => TieneObjetivo && !TieneCruce;
     internal Vector3 Objetivo => Estado == Etapa.Recoger ? edificios[Recogida]
         : TieneCruce ? ruta[cruce] : edificios[Destino];
+    internal Vector3 ParadaFinal => Estado == Etapa.Recoger ? edificios[Recogida] : edificios[Destino];
     internal string NombreObjetivo => Estado == Etapa.Recoger ? nombres[Recogida]
         : TieneCruce ? NombreRuta : nombres[Destino];
     private string NombreRuta => Entregas == 0 ? "Calle sur" : Entregas == 1 ? "Calle norte" : RutaFinal;
@@ -58,13 +68,64 @@ internal sealed class TurnoReparto
         IniciarRuta(rutasIniciales[Entregas]);
     }
 
-    internal void Elegir(bool porAtajo)
+    internal void Elegir(bool porAtajo, DificultadRitmo modo)
     {
         if (Estado != Etapa.ElegirRuta)
             return;
 
         RutaFinal = porAtajo ? Atajo : Avenida;
+        LimiteUrgente = TiempoLimite(porAtajo, modo);
         IniciarRuta(porAtajo ? atajo : avenida);
+    }
+
+    internal int TiempoLimite(bool porAtajo, DificultadRitmo modo)
+    {
+        float margen = modo == DificultadRitmo.Facil ? 34f
+            : modo == DificultadRitmo.Medio ? 26f : 18f;
+        float distancia = porAtajo ? MetrosAtajo : MetrosAvenida;
+        return Mathf.CeilToInt(distancia / 6f + margen);
+    }
+
+    internal void ContarTiempo(float segundos)
+    {
+        if (Estado == Etapa.Terminado)
+            return;
+
+        TiempoTurno += segundos;
+        if (LlevaUrgente)
+            TiempoUrgente += segundos;
+    }
+
+    internal int DanarPaquete()
+    {
+        if (!LlevaFragil)
+            return 0;
+
+        int dano = Mathf.Min(Integridad, DanoPorBache);
+        Integridad -= dano;
+        return dano;
+    }
+
+    internal void CopiarRecorridoPendiente(List<Vector3> puntos)
+    {
+        puntos.Clear();
+        if (!TieneObjetivo)
+            return;
+
+        if (Estado == Etapa.Entregar)
+        {
+            for (int i = cruce; i < ruta.Length; i++)
+                puntos.Add(ruta[i]);
+        }
+        puntos.Add(ParadaFinal);
+    }
+
+    internal void CopiarVistaPrevia(bool porAtajo, List<Vector3> puntos)
+    {
+        puntos.Clear();
+        puntos.Add(edificios[Recogida]);
+        puntos.AddRange(porAtajo ? atajo : avenida);
+        puntos.Add(ParadaFinal);
     }
 
     private void IniciarRuta(Vector3[] puntos)

@@ -51,16 +51,48 @@ internal static class HudDistrito
         Escribir(new Rect(rect.x + 13f, rect.y + 31f, ancho - 22f, 18f), datos, Secundario, 13);
     }
 
-    internal static void ElegirRuta(float metrosAtajo, float metrosAvenida)
+    internal static void ElegirRuta(TurnoReparto turno, DificultadRitmo modo)
     {
         const float separacion = 8f;
         float ancho = Mathf.Min(248f, (Screen.width - 32f - separacion) * 0.5f);
         float x = (Screen.width - separacion) * 0.5f - ancho;
         float y = Screen.height - 96f;
         OpcionRuta(new Rect(x, y, ancho, 58f), "1 · " + TurnoReparto.Atajo,
-            $"~{Mathf.RoundToInt(metrosAtajo)} m · Calles interiores", new Color32(255, 196, 93, 255));
+            $"~{Mathf.RoundToInt(turno.MetrosAtajo)} m · {Reloj(turno.TiempoLimite(true, modo))} de plazo",
+            new Color32(255, 197, 100, 255));
         OpcionRuta(new Rect(x + ancho + separacion, y, ancho, 58f), "2 · " + TurnoReparto.Avenida,
-            $"~{Mathf.RoundToInt(metrosAvenida)} m · Más batería", new Color32(132, 224, 255, 255));
+            $"~{Mathf.RoundToInt(turno.MetrosAvenida)} m · {Reloj(turno.TiempoLimite(false, modo))} de plazo",
+            new Color32(145, 193, 255, 255));
+    }
+
+    internal static string Reloj(int segundos)
+    {
+        return $"{segundos / 60:00}:{segundos % 60:00}";
+    }
+
+    internal static void PaqueteFragil(int integridad)
+    {
+        Color acento = integridad > 40 ? new Color32(255, 197, 100, 255) : new Color32(255, 112, 181, 255);
+        var rect = new Rect(16f, 111f, Mathf.Min(241f, Screen.width * 0.46f), 51f);
+        Caja(rect, Fondo);
+        Escribir(new Rect(rect.x + 10f, rect.y + 4f, rect.width - 59f, 23f), "Paquete frágil", Texto, 14, negrita: true);
+        Escribir(new Rect(rect.xMax - 53f, rect.y + 4f, 43f, 23f), $"{integridad}%",
+            acento, 14, TextAnchor.MiddleRight, true);
+        Caja(new Rect(rect.x + 10f, rect.y + 35f, rect.width - 20f, 5f), new Color32(39, 52, 73, 255));
+        Caja(new Rect(rect.x + 10f, rect.y + 35f, (rect.width - 20f) * integridad / 100f, 5f), acento);
+    }
+
+    internal static void Cronometro(TurnoReparto turno)
+    {
+        int segundos = Mathf.CeilToInt(Mathf.Max(0f, turno.LimiteUrgente - (float)turno.TiempoUrgente));
+        Color acento = segundos > 10 ? new Color32(255, 197, 100, 255) : new Color32(255, 112, 181, 255);
+        var rect = new Rect(16f, 111f, Mathf.Min(241f, Screen.width * 0.46f), 51f);
+        Caja(rect, Fondo);
+        Escribir(new Rect(rect.x + 10f, rect.y + 4f, rect.width - 93f, 23f), "Última entrega", Texto, 14, negrita: true);
+        Escribir(new Rect(rect.xMax - 83f, rect.y + 4f, 73f, 23f),
+            turno.UrgenteATiempo ? Reloj(segundos) : "Vencido", acento, 16, TextAnchor.MiddleRight, true);
+        Escribir(new Rect(rect.x + 10f, rect.y + 26f, rect.width - 20f, 20f),
+            turno.UrgenteATiempo ? turno.RutaFinal : "Puedes completar la entrega", Secundario, 12);
     }
 
     private static void OpcionRuta(Rect rect, string nombre, string recorrido, Color acento)

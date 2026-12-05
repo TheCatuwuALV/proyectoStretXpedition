@@ -166,9 +166,9 @@ public sealed class MenuDistrito : MonoBehaviour
         string[] titulos = { "A pie", "Scooter", "Entrega", "Ritmo" };
         string[] controles =
         {
-            "WASD para moverte · Shift para correr\nMouse para mirar · rueda para acercar y alejar",
+            "WASD para moverte · Shift para correr\nMouse para mirar · rueda para acercar y alejar\nM cambia el tamaño del mapa",
             "E sube o baja al parar · A/D gira\nW avanza · S retrocede · Espacio frena\nShift + W activa el impulso",
-            "E recoge y entrega · Sigue los marcadores\n1 o 2 para elegir la última ruta\nPasa sobre una batería para recargar",
+            "E recoge y entrega · Evita baches con el frágil\n1 o 2 elige la ruta e inicia el cronómetro\nPasa sobre una batería para recargar",
             "G H K L al cruzar la línea de golpe\nF2 abre el estudio de mapas durante el reparto"
         };
 
@@ -202,16 +202,30 @@ public sealed class MenuDistrito : MonoBehaviour
         ui.Pantalla("REPARTO", "Turno completado",
             $"{ModoDistrito.Nombre(modo)}   ·   {turno.RutaFinal} en la última entrega", null);
 
-        DatoDelTurno(42, "Entregas", $"{turno.Entregas} / {TurnoReparto.TotalEntregas}");
-        DatoDelTurno(446, "Encuentros ganados", encuentrosGanados.ToString());
-        DatoDelTurno(850, "Batería restante",
+        MarcaTurno record = RecordDistrito.Registrar(modo, turno, out bool nuevaMarca, out bool errorGuardado);
+        DatoDelTurno(42, 184, "Entregas", $"{turno.Entregas} / {TurnoReparto.TotalEntregas}");
+        DatoDelTurno(446, 184, "Encuentros ganados", encuentrosGanados.ToString());
+        DatoDelTurno(850, 184, "Batería restante",
             bateria.HasValue ? $"{Mathf.CeilToInt(bateria.Value)}%" : "—");
-        ui.Boton("Repetir turno", 42, 457, 224, 57, () =>
+        DatoDelTurno(42, 342, "Paquete frágil", $"{turno.Integridad}%",
+            turno.Integridad == 100 ? "Llegó intacto a LUNA" : "Integridad al llegar a LUNA");
+        string estadoUrgente = turno.UrgenteATiempo ? "A tiempo" : "Fuera de plazo";
+        DatoDelTurno(446, 342, "Última entrega", MarcaTurno.Formato(MarcaTurno.Medir(turno.TiempoUrgente)),
+            $"{estadoUrgente} · Límite {HudDistrito.Reloj(turno.LimiteUrgente)}");
+        string detalleRecord = errorGuardado ? "No se pudo guardar la marca"
+            : record.Existe ? $"Paquete del récord · {record.Integridad}%"
+            : "La entrega urgente debe llegar a tiempo";
+        DatoDelTurno(850, 342, nuevaMarca ? "Nuevo récord local" : "Récord local",
+            record.Existe ? MarcaTurno.Formato(record.Centisegundos) : "—", detalleRecord);
+
+        string tiempoTurno = MarcaTurno.Formato(MarcaTurno.Medir(turno.TiempoTurno));
+        ui.Etiqueta($"Tiempo total del turno   {tiempoTurno}", 44, 499, 775, 32, 21, Celeste, FontStyle.Bold);
+        ui.Boton("Repetir turno", 42, 551, 224, 57, () =>
         {
             elegida = modo;
             LanzarPartida();
         }, true, Celeste);
-        ui.Boton("Volver al inicio", 280, 457, 224, 57, () =>
+        ui.Boton("Volver al inicio", 280, 551, 224, 57, () =>
         {
             fase = Fase.Inicio;
             MostrarBarrio(0f);
@@ -219,12 +233,14 @@ public sealed class MenuDistrito : MonoBehaviour
         });
     }
 
-    private void DatoDelTurno(float x, string titulo, string valor)
+    private void DatoDelTurno(float x, float y, string titulo, string valor, string detalle = null)
     {
-        ui.Caja(titulo, x, 212, 388, 198, InterfazRitmo.Panel);
-        ui.Caja("Acento", x, 212, 388, 3, Celeste);
-        ui.Etiqueta(titulo, x + 23, 234, 340, 35, 20, InterfazRitmo.Gris);
-        ui.Etiqueta(valor, x + 22, 275, 340, 87, 58, InterfazRitmo.Texto, FontStyle.Bold);
+        ui.Caja(titulo, x, y, 388, 142, InterfazRitmo.Panel);
+        ui.Caja("Acento", x, y, 388, 3, Celeste);
+        ui.Etiqueta(titulo, x + 21, y + 12, 346, 28, 18, InterfazRitmo.Gris);
+        ui.Etiqueta(valor, x + 20, y + 42, 348, 53, 43, InterfazRitmo.Texto, FontStyle.Bold);
+        if (detalle != null)
+            ui.Etiqueta(detalle, x + 21, y + 103, 346, 24, 16, InterfazRitmo.Gris);
     }
 
     private void LanzarPartida()
