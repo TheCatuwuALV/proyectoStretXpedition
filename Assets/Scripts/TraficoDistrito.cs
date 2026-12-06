@@ -9,7 +9,6 @@ public sealed class TraficoDistrito : MonoBehaviour
     private const float EspacioAlSalirDelCruce = 2f;
     private const float Frenado = 7f;
 
-    private readonly List<Transform> modelos = new List<Transform>();
     private readonly List<AutoTrafico> autos = new List<AutoTrafico>();
     private readonly Dictionary<Collider, AutoTrafico> porCollider = new Dictionary<Collider, AutoTrafico>();
     private readonly Dictionary<Vector3, AutoTrafico> crucesOcupados = new Dictionary<Vector3, AutoTrafico>();
@@ -17,6 +16,7 @@ public sealed class TraficoDistrito : MonoBehaviour
     private DistritoMisiones distrito;
     private CharacterController ren;
     private CharacterController scooter;
+    private ModeloMiataTrafico.Pieza[] piezasMiata;
     private CarrilesTrafico carriles;
     private int maximo;
     private float intervalo;
@@ -30,23 +30,29 @@ public sealed class TraficoDistrito : MonoBehaviour
         this.distrito = distrito;
         ren = rem.GetComponent<CharacterController>();
         scooter = vehiculo != null ? vehiculo.RaizFisica.GetComponent<CharacterController>() : null;
-        foreach (var pieza in piezas)
-        {
-            if (pieza.name == "04_Roadster_Faros" && pieza.gameObject.activeInHierarchy)
-                modelos.Add(pieza);
-        }
-        if (modelos.Count == 0 || ren == null)
+        if (ren == null)
             return;
 
-        foreach (var modelo in modelos)
-            modelo.gameObject.SetActive(false);
+        piezasMiata = ModeloMiataTrafico.Cargar();
+        if (piezasMiata == null)
+            return;
+
+        var estacionados = new List<Transform>();
+        foreach (var pieza in piezas)
+        {
+            if (!pieza.gameObject.activeInHierarchy
+                || !pieza.name.StartsWith("04_Roadster_Faros", System.StringComparison.Ordinal))
+                continue;
+            estacionados.Add(pieza);
+            pieza.gameObject.SetActive(false);
+        }
 
         Physics.SyncTransforms();
         carriles = new CarrilesTrafico(red.Tramos, pose => Libre(pose, null, ignorarActores: true, out _));
         if (carriles.Rectas.Count == 0)
         {
-            foreach (var modelo in modelos)
-                modelo.gameObject.SetActive(true);
+            foreach (var auto in estacionados)
+                auto.gameObject.SetActive(true);
             return;
         }
 
@@ -123,7 +129,7 @@ public sealed class TraficoDistrito : MonoBehaviour
             AutoTrafico disponible = autos.Find(auto => !auto.Activo);
             if (disponible == null)
             {
-                disponible = new AutoTrafico(transform, modelos[autos.Count % modelos.Count]);
+                disponible = new AutoTrafico(transform, piezasMiata);
                 autos.Add(disponible);
                 porCollider.Add(disponible.Caja, disponible);
             }
@@ -249,13 +255,17 @@ public sealed class TraficoDistrito : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (maximo == 0)
+        if (maximo == 0 || distrito.ExploracionPausada)
             return;
-        float tiempo = distrito.ExploracionPausada ? 0f : Time.deltaTime;
         foreach (var auto in autos)
         {
             if (auto.Activo)
-                auto.Animar(tiempo);
+                auto.Animar(Time.deltaTime);
         }
+    }
+
+    private void OnDestroy()
+    {
+        ModeloMiataTrafico.Liberar(piezasMiata);
     }
 }

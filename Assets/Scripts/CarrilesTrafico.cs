@@ -53,8 +53,9 @@ internal sealed class CarrilesTrafico
                 distancias[muestra], distancia)) / Divisiones;
             Vector3 entrada = Vector3.Lerp(controlEntrada - Inicio, controlSalida - controlEntrada, t);
             Vector3 salida = Vector3.Lerp(controlSalida - controlEntrada, Final - controlSalida, t);
-            Vector3 frente = Vector3.ProjectOnPlane(Vector3.Lerp(entrada, salida, t), Vector3.up);
-            return new Pose(Posicion(t), Quaternion.LookRotation(frente));
+            Vector3 frente = Vector3.Lerp(entrada, salida, t);
+            float rumbo = Mathf.Atan2(frente.x, frente.z) * Mathf.Rad2Deg;
+            return new Pose(Posicion(t), Quaternion.AngleAxis(rumbo, Vector3.up));
         }
 
         private Vector3 Posicion(float t)
