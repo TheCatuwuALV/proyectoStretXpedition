@@ -249,12 +249,13 @@ public sealed class TraficoDistrito : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (maximo == 0 || distrito.ExploracionPausada)
+        if (maximo == 0)
             return;
+        float tiempo = distrito.ExploracionPausada ? 0f : Time.deltaTime;
         foreach (var auto in autos)
         {
             if (auto.Activo)
-                auto.Animar(Time.deltaTime);
+                auto.Animar(tiempo);
         }
     }
 }
