@@ -178,6 +178,8 @@ internal sealed class EditorMapaRitmo
 
         if (!mapa.notas.Contains(nota))
             mapa.notas.Add(nota);
+        if (!cancion.mapas.Contains(mapa))
+            cancion.mapas.Add(mapa);
         nota.carril = carril;
         nota.segundo = segundo;
         cambios = true;
@@ -187,9 +189,15 @@ internal sealed class EditorMapaRitmo
 
     private void QuitarNota(NotaRitmo nota)
     {
-        mapa.notas.Remove(nota);
+        if (!mapa.notas.Remove(nota))
+            return;
+
+        bool vacio = mapa.notas.Count == 0;
+        if (vacio)
+            cancion.mapas.Remove(mapa);
+
         cambios = true;
-        Notificar("Cambios por guardar");
+        Notificar(vacio ? "Guarda para quitar este mapa vacío" : "Cambios por guardar");
         ActualizarVista();
     }
 
@@ -300,8 +308,8 @@ internal sealed class EditorMapaRitmo
                 item.Ordenar();
             BancoRitmo.Guardar(cancion);
             cambios = false;
-            Notificar(mapa.CantidadJugable > 0
-                ? "Guardado · Disponible para la próxima partida"
+            Notificar(mapa.notas.Count == 0 ? "Guardado · Sin mapa en esta dificultad"
+                : mapa.CantidadJugable > 0 ? "Guardado · Disponible para la próxima partida"
                 : "Guardado · Agrega notas al tramo para usarlo en partida");
             return true;
         }

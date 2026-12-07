@@ -176,7 +176,8 @@ public sealed class EncuentroRitmico : MonoBehaviour
         CancionRitmo cancion = seleccion;
         MapaRitmo mapa = cancion?.Obtener(dificultad);
         string detalle = cancion == null ? "Importa audio para crear el primer mapa."
-            : mapa == null || mapa.CantidadJugable == 0 ? "Agrega notas de esta dificultad en el editor."
+            : mapa == null ? "Sin mapa en esta dificultad. Abre el editor para crearlo."
+            : mapa.CantidadJugable == 0 ? "Ajusta el tramo en el editor para incluir las notas guardadas."
             : !mapa.SirvePara(zona) ? "Este mapa está asignado a otro encuentro."
             : $"{mapa.CantidadJugable} notas   ·   {EditorMapaRitmo.Encuentro(mapa.encuentro)}\n"
                 + $"{EditorMapaRitmo.Tiempo(mapa.inicio)} — {EditorMapaRitmo.Tiempo(mapa.fin)}";
@@ -208,7 +209,7 @@ public sealed class EncuentroRitmico : MonoBehaviour
     private void PedirEliminarMapa(CancionRitmo cancion, DificultadRitmo nivel)
     {
         ConfirmarEliminacion(cancion, "Eliminar mapa",
-            "Se borrarán las notas y el tramo de la dificultad elegida.",
+            "Se quitará el mapa completo de la dificultad elegida.",
             "Dificultad · " + EditorMapaRitmo.Nivel(nivel), () => EliminarMapa(cancion, nivel));
     }
 

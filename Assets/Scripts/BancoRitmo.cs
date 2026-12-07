@@ -78,13 +78,11 @@ internal sealed class CancionRitmo
 
     public MapaRitmo Preparar(DificultadRitmo dificultad)
     {
-        var mapa = Obtener(dificultad);
-        if (mapa != null)
-            return mapa;
-
-        mapa = new MapaRitmo { dificultad = dificultad, inicio = 0f, fin = duracion };
-        mapas.Add(mapa);
-        return mapa;
+        return Obtener(dificultad) ?? new MapaRitmo
+        {
+            dificultad = dificultad,
+            fin = duracion
+        };
     }
 }
 
@@ -153,6 +151,7 @@ internal static class BancoRitmo
                     || Tipo(cancion.extension) == AudioType.UNKNOWN || !File.Exists(RutaAudio(cancion)))
                     continue;
                 Normalizar(cancion);
+                cancion.mapas.RemoveAll(mapa => mapa.notas.Count == 0);
                 canciones.Add(cancion);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
