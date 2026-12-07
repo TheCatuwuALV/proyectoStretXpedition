@@ -18,10 +18,12 @@ public sealed class DistritoMisiones : MonoBehaviour
 
     private readonly List<RivalDelDistrito> rivales = new List<RivalDelDistrito>();
     private readonly List<Camera> camarasPausadas = new List<Camera>();
-    private readonly List<Recarga> recargas = new List<Recarga>();
+    private readonly List<RecargaDelDistrito> recargas = new List<RecargaDelDistrito>();
     private readonly List<Transform> baches = new List<Transform>();
     private Collider[] collidersDelSuelo = System.Array.Empty<Collider>();
     private RemMovimiento rem;
+    private CharacterController controladorRem;
+    private CharacterController controladorScooter;
     private SonidosRen sonidos;
     private ScooterConduccion scooter;
     private Transform paquete;
@@ -54,20 +56,6 @@ public sealed class DistritoMisiones : MonoBehaviour
     private MenuDistrito menu;
     private System.Action alSalirDelEstudio;
     private DificultadRitmo dificultadDePartida;
-
-    private sealed class Recarga
-    {
-        internal readonly Transform Modelo;
-        internal readonly SenalDelDistrito Senal;
-        internal float DisponibleDesde;
-
-        internal Recarga(Transform modelo, Transform distrito)
-        {
-            Modelo = modelo;
-            Senal = new SenalDelDistrito(distrito, "Recarga de batería", modelo.position,
-                RadioRecarga, Ambar, iluminar: true);
-        }
-    }
 
     internal bool EnEncuentro => enEncuentro;
     internal bool ExploracionPausada => EnEncuentro || (menu != null && menu.BloqueaJuego);
@@ -115,6 +103,7 @@ public sealed class DistritoMisiones : MonoBehaviour
     private void Preparar(RemMovimiento jugador, List<Transform> piezas)
     {
         rem = jugador;
+        controladorRem = rem.GetComponent<CharacterController>();
         sonidos = rem.GetComponentInChildren<SonidosRen>();
         Transform piso = Buscar(piezas, "Barrio_Colision");
         if (piso != null)
@@ -130,6 +119,7 @@ public sealed class DistritoMisiones : MonoBehaviour
                 scooter = modelo.gameObject.AddComponent<ScooterConduccion>();
 
             scooter.Distrito = this;
+            controladorScooter = scooter.RaizFisica.GetComponent<CharacterController>();
             ruedasAnteriores = scooter.PosicionRuedas;
         }
 
@@ -152,7 +142,7 @@ public sealed class DistritoMisiones : MonoBehaviour
             if (pieza.name.StartsWith("BateriaRecogible_FBX", System.StringComparison.Ordinal))
             {
                 pieza.position = Suelo(pieza.position);
-                recargas.Add(new Recarga(pieza, transform));
+                recargas.Add(RecargaDelDistrito.Crear(this, pieza, RadioRecarga, Ambar));
             }
             else if (pieza.name.StartsWith("BacheAsfalto_FBX", System.StringComparison.Ordinal))
                 baches.Add(pieza);
@@ -176,15 +166,16 @@ public sealed class DistritoMisiones : MonoBehaviour
     {
         dificultadDePartida = modo;
         float rapidez = ModoDistrito.VelocidadRival(modo);
-        int cantidad = ModoDistrito.CantidadRivales(modo);
-        List<CancionRitmo> pistasDisponibles = BancoRitmo.CargarRepertorio();
+        int cantidad = Mathf.Min(rivales.Count, ModoDistrito.CantidadRivales(modo));
+        var zonas = new ZonaRitmo[cantidad];
+        for (int i = 0; i < cantidad; i++)
+            zonas[i] = rivales[i].Zona;
+        var pistas = ModoDistrito.SortearPistas(BancoRitmo.CargarRepertorio(), modo, zonas);
         for (int i = 0; i < rivales.Count; i++)
         {
             RivalDelDistrito rival = rivales[i];
             bool activo = i < cantidad;
-            CancionRitmo pista = activo
-                ? ModoDistrito.SortearPista(pistasDisponibles, modo, rival.Zona) : null;
-            rival.ConfigurarPartida(activo, rapidez, pista);
+            rival.ConfigurarPartida(activo, rapidez, activo ? pistas[i] : null);
         }
         trafico.Iniciar(modo);
         remAnterior = rem.transform.position;
@@ -301,7 +292,7 @@ public sealed class DistritoMisiones : MonoBehaviour
         }
 
         Vector3 posicion = rem.transform.position;
-        ActualizarBateria(posicion);
+        ActualizarBateria();
         ActualizarRuta(posicion);
         if (HayInteraccion && PulsoE())
         {
@@ -413,33 +404,13 @@ public sealed class DistritoMisiones : MonoBehaviour
         senalPedido.Mostrar(turno.TieneObjetivo);
     }
 
-    private void ActualizarBateria(Vector3 posicion)
+    private void ActualizarBateria()
     {
         if (scooter == null)
             return;
 
         foreach (var recarga in recargas)
-        {
-            GameObject modelo = recarga.Modelo.gameObject;
-            if (!modelo.activeSelf && Time.time >= recarga.DisponibleDesde)
-            {
-                modelo.SetActive(true);
-                recarga.Senal.Mostrar(true);
-            }
-
-            if (modelo.activeSelf && scooter.Bateria <= 85f
-                && Cerca(posicion, recarga.Modelo.position, RadioRecarga))
-            {
-                scooter.CambiarBateria(45f);
-                sonidos?.SonarRecarga();
-                modelo.SetActive(false);
-                recarga.Senal.Mostrar(false);
-                recarga.DisponibleDesde = Time.time + 16f;
-                Mostrar("Batería de repuesto recogida");
-            }
-
-            recarga.Senal.Actualizar(Time.time);
-        }
+            recarga.Actualizar(Time.time);
 
         Vector3 ruedas = scooter.PosicionRuedas;
         Vector3 avance = Vector3.ProjectOnPlane(ruedas - ruedasAnteriores, Vector3.up);
@@ -452,15 +423,33 @@ public sealed class DistritoMisiones : MonoBehaviour
                     || DistanciaAlRecorrido(bache.position, ruedasAnteriores, ruedas) >= 0.72f)
                     continue;
 
-                scooter.PasarBache();
+                var danos = ModoDistrito.Danos(dificultadDePartida);
+                int bateriaPerdida = scooter.PasarBache(danos.bache);
                 sonidos?.SonarBache();
                 proximoBache = Time.time + 0.8f;
-                int dano = turno.DanarPaquete();
-                Mostrar(dano > 0 ? $"Bache · −8% batería · −{dano}% integridad" : "Bache · −8% de batería");
+                int integridadPerdida = turno.DanarPaquete(danos.paquete);
+                MostrarDano("Bache", bateriaPerdida, integridadPerdida);
                 break;
             }
         }
         ruedasAnteriores = ruedas;
+    }
+
+    internal void IntentarRecargar(RecargaDelDistrito recarga, Collider otro)
+    {
+        if (scooter == null || ExploracionPausada || !recarga.Disponible || scooter.Bateria > 85f)
+            return;
+
+        var jugador = controladorRem != null && controladorRem.enabled ? controladorRem : controladorScooter;
+        if (jugador == null || !jugador.enabled || otro != jugador)
+            return;
+
+        int bateriaAnterior = Mathf.CeilToInt(scooter.Bateria);
+        scooter.CambiarBateria(45f);
+        int ganancia = Mathf.CeilToInt(scooter.Bateria) - bateriaAnterior;
+        recarga.Consumir();
+        sonidos?.SonarRecarga();
+        Mostrar($"Batería de repuesto recogida · +{ganancia}%");
     }
 
     internal void ChoqueConTrafico()
@@ -468,9 +457,18 @@ public sealed class DistritoMisiones : MonoBehaviour
         if (scooter == null || ExploracionPausada)
             return;
 
-        scooter.CambiarBateria(-5f);
+        int bateriaPerdida = scooter.PerderBateria(ModoDistrito.Danos(dificultadDePartida).choque);
         sonidos?.SonarBache();
-        Mostrar("Choque con un auto · −5 de batería");
+        MostrarDano("Choque con un auto", bateriaPerdida);
+    }
+
+    private void MostrarDano(string titulo, int bateria, int integridad = 0)
+    {
+        if (bateria > 0)
+            titulo += $" · −{bateria}% de batería";
+        if (integridad > 0)
+            titulo += $" · −{integridad}% de integridad";
+        Mostrar(titulo);
     }
 
     private Transform RecargaMasCercana(Vector3 posicion, out float metros)
@@ -479,9 +477,12 @@ public sealed class DistritoMisiones : MonoBehaviour
         float menorDistancia = float.PositiveInfinity;
         foreach (var recarga in recargas)
         {
+            if (!recarga.Disponible)
+                continue;
+
             Transform modelo = recarga.Modelo;
             float distancia = (modelo.position - posicion).sqrMagnitude;
-            if (modelo.gameObject.activeSelf && distancia < menorDistancia)
+            if (distancia < menorDistancia)
             {
                 cercana = modelo;
                 menorDistancia = distancia;
@@ -542,17 +543,22 @@ public sealed class DistritoMisiones : MonoBehaviour
     private void VolverAlBarrio(bool? ganado)
     {
         bool desdeEstudio = rivalActual == null;
-        if (ganado == false && scooter != null)
-            scooter.CambiarBateria(-20f);
-        if (ganado == true && rivalActual != null)
+        if (ganado == false && !desdeEstudio)
+        {
+            int bateriaPerdida = scooter != null
+                ? scooter.PerderBateria(ModoDistrito.Danos(dificultadDePartida).encuentro) : 0;
+            MostrarDano("Encuentro perdido", bateriaPerdida);
+        }
+        if (ganado == true && !desdeEstudio)
+        {
             encuentrosGanados++;
+            Mostrar("Encuentro superado");
+        }
 
         rivalActual?.Reubicar(rem.transform.position);
         rivalActual = null;
         inmunidadHasta = Time.time + 4f;
         remAnterior = rem.transform.position;
-        if (ganado.HasValue)
-            Mostrar(ganado.Value ? "Encuentro superado" : "Encuentro perdido · −20% de batería");
 
         ritmo.gameObject.SetActive(false);
         ritmo = null;

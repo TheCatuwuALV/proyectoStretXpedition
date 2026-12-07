@@ -10,6 +10,7 @@ public sealed class EncuentroRitmico : MonoBehaviour
 {
     private const int TamanoPagina = 7;
     private InterfazRitmo ui;
+    private Camera camara;
     private AudioSource audio;
     private AudioClip audioLocal;
     private List<CancionRitmo> canciones;
@@ -34,7 +35,9 @@ public sealed class EncuentroRitmico : MonoBehaviour
         dificultad = zona == ZonaRitmo.Policia ? DificultadRitmo.Medio : DificultadRitmo.Facil;
         alVolver = retorno;
 
-        var camara = gameObject.AddComponent<Camera>();
+        var camaraDelEncuentro = new GameObject("Cámara del encuentro");
+        camaraDelEncuentro.transform.SetParent(transform, false);
+        camara = camaraDelEncuentro.AddComponent<Camera>();
         camara.clearFlags = CameraClearFlags.SolidColor;
         camara.backgroundColor = InterfazRitmo.Fondo;
         camara.cullingMask = 0;
@@ -174,12 +177,51 @@ public sealed class EncuentroRitmico : MonoBehaviour
             : $"{mapa.CantidadJugable} notas   ·   {EditorMapaRitmo.Encuentro(mapa.encuentro)}\n"
                 + $"{EditorMapaRitmo.Tiempo(mapa.inicio)} — {EditorMapaRitmo.Tiempo(mapa.fin)}";
         ui.Etiqueta(detalle, 682, 394, 515, 91, 19, InterfazRitmo.Gris);
-        ui.Boton("Editar mapa", 682, 541, 232, 49,
+        ui.Boton("Editar mapa", 682, 541, soloEstudio ? 163 : 232, 49,
             seleccion != null ? () => CargarAudio(AbrirEditor) : null);
-        ui.Boton(soloEstudio ? "Probar mapa" : "Jugar", 931, 541, 279, 49,
+        ui.Boton(soloEstudio ? "Probar mapa" : "Jugar", soloEstudio ? 859 : 931, 541,
+            soloEstudio ? 163 : 279, 49,
             Disponible(mapa) ? () => CargarAudio(() => IniciarPartida(mapa, false)) : null, true);
+        if (soloEstudio)
+        {
+            CancionRitmo cancion = seleccion;
+            DificultadRitmo nivel = dificultad;
+            ui.Boton("Eliminar mapa", 1036, 541, 163, 49,
+                cancion?.EsLocal == true && mapa != null ? () => PedirEliminarMapa(cancion, nivel) : null,
+                principal: true, acento: InterfazRitmo.Rosa);
+        }
         ui.Etiqueta(aviso ?? "Tus mapas guardados con notas entran al sorteo de la próxima partida.",
             42, 645, 1196, 35, 16, aviso == null ? InterfazRitmo.Gris : InterfazRitmo.Rosa);
+    }
+
+    private void PedirEliminarMapa(CancionRitmo cancion, DificultadRitmo nivel)
+    {
+        ui.Pantalla("ESTUDIO", "¿Eliminar mapa?",
+            "Se borrarán las notas y el tramo de la dificultad elegida.", null);
+        ui.Caja("Confirmación", 320, 220, 640, 236, InterfazRitmo.Panel);
+        ui.Caja("Acento", 320, 220, 640, 3, InterfazRitmo.Rosa);
+        ui.Etiqueta(Acortar(cancion.titulo, 43), 348, 245, 584, 55, 29,
+            InterfazRitmo.Texto, FontStyle.Bold);
+        ui.Etiqueta("Dificultad · " + EditorMapaRitmo.Nivel(nivel), 348, 311, 584, 36, 19,
+            InterfazRitmo.Gris);
+        ui.Boton("Cancelar", 348, 377, 278, 46, Biblioteca);
+        ui.Boton("Eliminar mapa", 646, 377, 286, 46, () => EliminarMapa(cancion, nivel),
+            principal: true, acento: InterfazRitmo.Rosa);
+    }
+
+    private void EliminarMapa(CancionRitmo cancion, DificultadRitmo nivel)
+    {
+        try
+        {
+            aviso = BancoRitmo.EliminarMapa(cancion, nivel)
+                ? $"Mapa de dificultad {EditorMapaRitmo.Nivel(nivel)} eliminado."
+                : "El mapa ya no está disponible.";
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            aviso = "No se pudo eliminar el mapa. Revisa el espacio y los permisos.";
+        }
+        Biblioteca();
     }
 
     private void Paginar(int direccion)
@@ -373,7 +415,8 @@ public sealed class EncuentroRitmico : MonoBehaviour
             Biblioteca();
             return;
         }
-        partida = new PartidaRitmo(ui, audio, seleccion, mapa, desdeEditor || soloEstudio, zona, ganado =>
+        var videoclip = soloEstudio ? null : VideoclipRitmo.Crear(transform, camara, zona, mapa);
+        partida = new PartidaRitmo(ui, audio, seleccion, mapa, desdeEditor || soloEstudio, zona, videoclip, ganado =>
         {
             partida = null;
             if (desdeEditor)

@@ -73,11 +73,20 @@ internal sealed class InterfazRitmo
         raiz.anchoredPosition = Vector2.zero;
     }
 
-    public void Pantalla(string seccion, string titulo, string subtitulo, Action cerrar)
+    public void Pantalla(string seccion, string titulo, string subtitulo, Action cerrar, bool mostrarVideoclip = false)
     {
         AbrirPagina();
-        var imagen = Grafico<FondoRitmo>("Fondo", 0, 0, 1280, 720);
-        imagen.raycastTarget = false;
+        if (mostrarVideoclip)
+        {
+            Caja("Velo del videoclip", 0, 0, 1280, 720, new Color32(7, 12, 29, 48));
+            Caja("Fondo de cabecera", 0, 0, 1280, 156, new Color32(7, 12, 29, 216));
+            Caja("Fondo del progreso", 0, 617, 1280, 103, new Color32(7, 12, 29, 202));
+        }
+        else
+        {
+            var imagen = Grafico<FondoRitmo>("Fondo", 0, 0, 1280, 720);
+            imagen.raycastTarget = false;
+        }
         Caja("Identificador", 42, 29, 7, 19, Cian);
         Etiqueta("STREETXPEDITION   /   " + seccion, 61, 23, 720, 27, 15, Cian, FontStyle.Bold);
         Etiqueta(titulo, 42, 53, 1045, 63, 45, Texto, FontStyle.Bold);

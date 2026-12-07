@@ -8,7 +8,6 @@ internal sealed class TurnoReparto
     internal const int TotalEntregas = 3;
     internal const string Atajo = "Atajo";
     internal const string Avenida = "Avenida";
-    internal const int DanoPorBache = 20;
     private static readonly string[] nombres = { "NOCHE", "24H", "LUNA" };
 
     private readonly Vector3[] edificios;
@@ -96,12 +95,12 @@ internal sealed class TurnoReparto
             TiempoUrgente += segundos;
     }
 
-    internal int DanarPaquete()
+    internal int DanarPaquete(int cantidad)
     {
         if (!LlevaFragil)
             return 0;
 
-        int dano = Mathf.Min(Integridad, DanoPorBache);
+        int dano = Mathf.Min(Integridad, cantidad);
         Integridad -= dano;
         return dano;
     }

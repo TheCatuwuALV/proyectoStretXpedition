@@ -55,10 +55,44 @@ internal static class ModoDistrito
         }
     }
 
-    internal static CancionRitmo SortearPista(List<CancionRitmo> disponibles, DificultadRitmo modo,
-        ZonaRitmo zona)
+    internal static (int choque, int bache, int encuentro, int paquete) Danos(DificultadRitmo modo)
     {
-        var compatibles = disponibles.FindAll(pista => pista.ObtenerJugable(modo, zona) != null);
+        switch (modo)
+        {
+            case DificultadRitmo.Medio: return (8, 11, 25, 25);
+            case DificultadRitmo.Dificil: return (10, 14, 30, 30);
+            default: return (5, 8, 20, 20);
+        }
+    }
+
+    internal static CancionRitmo[] SortearPistas(List<CancionRitmo> disponibles, DificultadRitmo modo,
+        ZonaRitmo[] zonas)
+    {
+        var asignadas = new CancionRitmo[zonas.Length];
+        var rivalesConMapaLocal = new List<int>();
+        for (int i = 0; i < zonas.Length; i++)
+        {
+            ZonaRitmo zona = zonas[i];
+            if (disponibles.Exists(pista => pista.EsLocal && pista.ObtenerJugable(modo, zona) != null))
+                rivalesConMapaLocal.Add(i);
+        }
+
+        if (rivalesConMapaLocal.Count > 0)
+        {
+            int rival = rivalesConMapaLocal[UnityEngine.Random.Range(0, rivalesConMapaLocal.Count)];
+            asignadas[rival] = SortearPista(disponibles, modo, zonas[rival], soloLocales: true);
+        }
+
+        for (int i = 0; i < asignadas.Length; i++)
+            asignadas[i] ??= SortearPista(disponibles, modo, zonas[i]);
+        return asignadas;
+    }
+
+    private static CancionRitmo SortearPista(List<CancionRitmo> disponibles, DificultadRitmo modo,
+        ZonaRitmo zona, bool soloLocales = false)
+    {
+        var compatibles = disponibles.FindAll(pista =>
+            (!soloLocales || pista.EsLocal) && pista.ObtenerJugable(modo, zona) != null);
         if (compatibles.Count == 0)
             return null;
 

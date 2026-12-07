@@ -18,12 +18,12 @@ internal sealed class CarrilesRitmo
     private readonly Image[] receptores = new Image[4];
     private readonly List<Image> bloques = new List<Image>();
 
-    internal CarrilesRitmo(InterfazRitmo ui, List<NotaRitmo> notas, bool[] resueltas)
+    internal CarrilesRitmo(InterfazRitmo ui, List<NotaRitmo> notas, bool[] resueltas, bool mostrarVideoclip)
     {
         this.ui = ui;
         this.notas = notas;
         this.resueltas = resueltas;
-        DibujarPista();
+        DibujarPista(mostrarVideoclip);
     }
 
     internal static float CentroDeReceptor(int carril)
@@ -31,7 +31,7 @@ internal sealed class CarrilesRitmo
         return Centro + (carril - 1.5f) * MitadAbajo * 0.5f;
     }
 
-    private void DibujarPista()
+    private void DibujarPista(bool mostrarVideoclip)
     {
         // Las piezas comparten el mismo RectTransform de pantalla que el marcador.
         const int filas = 24;
@@ -49,6 +49,8 @@ internal sealed class CarrilesRitmo
                 Color color = Color.Lerp(tonoAlto, tonoBajo, (float)fila / (filas - 1));
                 if (c % 2 == 1)
                     color = Color.Lerp(color, InterfazRitmo.Fondo, 0.18f);
+                if (mostrarVideoclip)
+                    color.a = Mathf.Lerp(0.28f, 0.47f, (float)fila / (filas - 1));
                 ui.Caja("Pista " + InterfazRitmo.Teclas[c], x + 1.5f, Arriba + fila * altura,
                     anchoCarril - 3f, altura + 0.4f, color);
             }

@@ -219,10 +219,17 @@ public class ScooterConduccion : MonoBehaviour
         Bateria = Mathf.Clamp(Bateria + cantidad, 0f, 100f);
     }
 
-    internal void PasarBache()
+    internal int PerderBateria(int puntos)
     {
-        CambiarBateria(-8f);
+        int anterior = Mathf.CeilToInt(Bateria);
+        CambiarBateria(-puntos);
+        return anterior - Mathf.CeilToInt(Bateria);
+    }
+
+    internal int PasarBache(int perdidaBateria)
+    {
         velocidad *= 0.52f;
+        return PerderBateria(perdidaBateria);
     }
 
     internal void DetenerParaEncuentro()

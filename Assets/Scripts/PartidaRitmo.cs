@@ -5,8 +5,10 @@ using UnityEngine.UI;
 
 internal sealed class PartidaRitmo
 {
+    internal const float CuentaAtras = 1.95f;
     private readonly InterfazRitmo ui;
     private readonly AudioSource audio;
+    private readonly VideoclipRitmo videoclip;
     private readonly List<NotaRitmo> notas;
     private readonly bool[] resueltas;
     private readonly Action<bool> salida;
@@ -16,6 +18,7 @@ internal sealed class PartidaRitmo
     private readonly float inicioTramo;
     private readonly float duracionTramo;
     private readonly bool practica;
+    private readonly int penalizacion;
     private readonly string subtitulo;
     private double inicioAudio;
     private int aciertos;
@@ -33,12 +36,14 @@ internal sealed class PartidaRitmo
     private RectTransform progreso;
 
     public PartidaRitmo(InterfazRitmo ui, AudioSource audio, CancionRitmo cancion, MapaRitmo mapa,
-        bool practica, ZonaRitmo zona, Action<bool> salida)
+        bool practica, ZonaRitmo zona, VideoclipRitmo videoclip, Action<bool> salida)
     {
         this.ui = ui;
         this.audio = audio;
+        this.videoclip = videoclip;
         this.practica = practica;
         this.salida = salida;
+        penalizacion = ModoDistrito.Danos(mapa.dificultad).encuentro;
         titulo = cancion.titulo;
         string rival = practica ? "" : EditorMapaRitmo.Encuentro(zona) + "    ·    ";
         string dificultad = practica ? EditorMapaRitmo.Nivel(mapa.dificultad)
@@ -60,7 +65,7 @@ internal sealed class PartidaRitmo
 
     public void Empezar()
     {
-        ui.Pantalla(practica ? "PRUEBA" : "ENCUENTRO", titulo, subtitulo, null);
+        ui.Pantalla(practica ? "PRUEBA" : "ENCUENTRO", titulo, subtitulo, null, videoclip != null);
         ui.Boton("Abandonar", 1062, 26, 176, 40, () => Finalizar(false));
         ui.Caja("Marcador", 42, 174, 230, 389, InterfazRitmo.Panel);
         ui.Caja("Acento", 42, 174, 3, 389, InterfazRitmo.Cian);
@@ -76,7 +81,7 @@ internal sealed class PartidaRitmo
         marcador = ui.Etiqueta("", 1030, 232, 185, 89, 29, InterfazRitmo.Texto, FontStyle.Bold);
         juicio = ui.Etiqueta("", 1030, 365, 187, 58, 21, InterfazRitmo.Cian, FontStyle.Bold);
 
-        carriles = new CarrilesRitmo(ui, notas, resueltas);
+        carriles = new CarrilesRitmo(ui, notas, resueltas, videoclip != null);
         for (int i = 0; i < 4; i++)
         {
             float centro = CarrilesRitmo.CentroDeReceptor(i);
@@ -95,7 +100,7 @@ internal sealed class PartidaRitmo
         int muestra = Mathf.Clamp(Mathf.RoundToInt(inicioTramo * audio.clip.frequency),
             0, audio.clip.samples - 1);
         audio.timeSamples = muestra;
-        inicioAudio = AudioSettings.dspTime + 1.95;
+        inicioAudio = AudioSettings.dspTime + CuentaAtras;
         audio.PlayScheduled(inicioAudio);
         audio.SetScheduledEndTime(inicioAudio + duracionTramo);
         Actualizar(0);
@@ -133,6 +138,7 @@ internal sealed class PartidaRitmo
             return;
         }
 
+        videoclip?.Actualizar(ahora);
         marcador.text = $"{aciertos} / {notas.Count}\nRacha {racha}";
         float flash = Mathf.Clamp01(1f - (ahora - ultimoPulso) * 3.7f);
         juicio.text = flash > 0f ? ultimoJuicio : "";
@@ -192,7 +198,7 @@ internal sealed class PartidaRitmo
         Terminada = true;
         audio.Stop();
         Color acento = ganado ? InterfazRitmo.Lima : InterfazRitmo.Rosa;
-        ui.Pantalla("RESULTADO", ganado ? "Mapa superado" : "Intenta de nuevo", titulo, null);
+        ui.Pantalla("RESULTADO", ganado ? "Mapa superado" : "Intenta de nuevo", titulo, null, videoclip != null);
         ui.Caja("Tarjeta", 252, 209, 776, 322, InterfazRitmo.Panel);
         ui.Caja("Línea", 252, 209, 776, 3, acento);
         ui.Etiqueta($"{aciertos} / {notas.Count}", 292, 234, 696, 114, 76, acento, FontStyle.Bold,
@@ -200,7 +206,7 @@ internal sealed class PartidaRitmo
         ui.Etiqueta($"Aciertos     ·     Racha máxima {mejorRacha}", 292, 355, 696, 42, 23,
             InterfazRitmo.Texto, FontStyle.Normal, TextAnchor.MiddleCenter);
         if (!practica && !ganado)
-            ui.Etiqueta("−20 puntos de batería", 292, 411, 696, 35, 17, InterfazRitmo.Gris,
+            ui.Etiqueta($"Pérdida de hasta {penalizacion} puntos de batería", 292, 411, 696, 35, 17, InterfazRitmo.Gris,
                 FontStyle.Normal, TextAnchor.MiddleCenter);
         ui.Boton(practica ? "Volver al editor" : "Volver al barrio", 484, 555, 312, 51,
             () => salida(ganado), true);

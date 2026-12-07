@@ -234,6 +234,26 @@ internal static class BancoRitmo
             File.Move(borrador, destino);
     }
 
+    public static bool EliminarMapa(CancionRitmo cancion, DificultadRitmo dificultad)
+    {
+        if (!cancion.EsLocal || cancion.Obtener(dificultad) == null)
+            return false;
+
+        List<MapaRitmo> anteriores = cancion.mapas;
+        cancion.mapas = anteriores.FindAll(mapa => mapa.dificultad != dificultad);
+        try
+        {
+            Guardar(cancion);
+        }
+        catch
+        {
+            cancion.mapas = anteriores;
+            throw;
+        }
+
+        return true;
+    }
+
     public static IEnumerator AbrirPista(CancionRitmo cancion, Action<AudioClip, string> despues,
         bool fondo = false)
     {
