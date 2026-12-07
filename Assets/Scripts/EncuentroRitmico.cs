@@ -126,12 +126,7 @@ public sealed class EncuentroRitmico : MonoBehaviour
             : zona == ZonaRitmo.Perro ? "Encuentro con el perro" : "Canciones, tramos y notas";
         ui.Pantalla(soloEstudio ? "ESTUDIO" : "ENCUENTRO", "Biblioteca de ritmo", contexto, Cerrar);
 
-        CancionRitmo cancion = seleccion;
-        ui.Etiqueta("Tus canciones", 42, 173, 205, 42, 25, InterfazRitmo.Texto, FontStyle.Bold);
-        if (soloEstudio)
-            ui.Boton("Eliminar canción", 258, 174, 180, 42,
-                cancion?.EsLocal == true ? () => PedirEliminarCancion(cancion) : null,
-                principal: true, acento: InterfazRitmo.Rosa);
+        ui.Etiqueta("Tus canciones", 42, 173, 374, 42, 25, InterfazRitmo.Texto, FontStyle.Bold);
         ui.Boton("Importar audio", 451, 174, 179, 42, Importar, true);
         ui.Caja("Canciones", 42, 230, 588, 393, InterfazRitmo.Panel);
         if (canciones.Count == 0)
@@ -178,24 +173,33 @@ public sealed class EncuentroRitmico : MonoBehaviour
             }, dificultad == nivel);
         }
 
-        MapaRitmo mapa = seleccion?.Obtener(dificultad);
-        string detalle = seleccion == null ? "Importa audio para crear el primer mapa."
+        CancionRitmo cancion = seleccion;
+        MapaRitmo mapa = cancion?.Obtener(dificultad);
+        string detalle = cancion == null ? "Importa audio para crear el primer mapa."
             : mapa == null || mapa.CantidadJugable == 0 ? "Agrega notas de esta dificultad en el editor."
             : !mapa.SirvePara(zona) ? "Este mapa está asignado a otro encuentro."
             : $"{mapa.CantidadJugable} notas   ·   {EditorMapaRitmo.Encuentro(mapa.encuentro)}\n"
                 + $"{EditorMapaRitmo.Tiempo(mapa.inicio)} — {EditorMapaRitmo.Tiempo(mapa.fin)}";
         ui.Etiqueta(detalle, 682, 394, 515, 91, 19, InterfazRitmo.Gris);
-        ui.Boton("Editar mapa", 682, 541, soloEstudio ? 163 : 232, 49,
-            seleccion != null ? () => CargarAudio(AbrirEditor) : null);
-        ui.Boton(soloEstudio ? "Probar mapa" : "Jugar", soloEstudio ? 859 : 931, 541,
-            soloEstudio ? 163 : 279, 49,
-            Disponible(mapa) ? () => CargarAudio(() => IniciarPartida(mapa, false)) : null, true);
+        Action editar = cancion != null ? () => CargarAudio(AbrirEditor) : null;
+        Action probar = Disponible(mapa) ? () => CargarAudio(() => IniciarPartida(mapa, false)) : null;
         if (soloEstudio)
         {
             DificultadRitmo nivel = dificultad;
-            ui.Boton("Eliminar mapa", 1036, 541, 163, 49,
-                cancion?.EsLocal == true && mapa != null ? () => PedirEliminarMapa(cancion, nivel) : null,
+            bool importada = cancion?.EsLocal == true;
+            ui.Boton("Editar mapa", 682, 500, 253, 44, editar);
+            ui.Boton("Probar mapa", 953, 500, 257, 44, probar, true);
+            ui.Boton("Eliminar mapa", 682, 555, 253, 44,
+                importada && mapa != null ? () => PedirEliminarMapa(cancion, nivel) : null,
                 principal: true, acento: InterfazRitmo.Rosa);
+            ui.Boton("Eliminar canción", 953, 555, 257, 44,
+                importada ? () => PedirEliminarCancion(cancion) : null,
+                principal: true, acento: InterfazRitmo.Rosa);
+        }
+        else
+        {
+            ui.Boton("Editar mapa", 682, 541, 232, 49, editar);
+            ui.Boton("Jugar", 931, 541, 279, 49, probar, true);
         }
         ui.Etiqueta(aviso ?? "Tus mapas guardados con notas entran al sorteo de la próxima partida.",
             42, 645, 1196, 35, 16, aviso == null ? InterfazRitmo.Gris : InterfazRitmo.Rosa);
