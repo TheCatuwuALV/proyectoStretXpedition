@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using UnityEngine.UI;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -23,9 +24,19 @@ public sealed class EncuentroRitmico : MonoBehaviour
     private EditorMapaRitmo editor;
     private PartidaRitmo partida;
     private int paginaCanciones;
+#if !UNITY_WEBGL || UNITY_EDITOR
     private int paginaArchivos;
     private string directorio;
+#endif
     private string aviso;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    private RectTransform zonaParaArchivos;
+#elif UNITY_WEBGL && !UNITY_EDITOR
+    private RectTransform zonaParaArchivos;
+    private RectTransform botonArchivosWeb;
+    private RectTransform botonCarpetaWeb;
+    private string importacionWeb;
+#endif
 
     internal void Iniciar(ZonaRitmo origen, Action<bool?> retorno, CancionRitmo pistaDelRival,
         DificultadRitmo dificultadDePartida)
@@ -119,6 +130,9 @@ public sealed class EncuentroRitmico : MonoBehaviour
 
     private void Biblioteca()
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        LimpiarImportacionWeb();
+#endif
         editor = null;
         partida = null;
         audio.Stop();
@@ -126,15 +140,35 @@ public sealed class EncuentroRitmico : MonoBehaviour
             : zona == ZonaRitmo.Perro ? "Encuentro con el perro" : "Canciones, tramos y notas";
         ui.Pantalla(soloEstudio ? "ESTUDIO" : "ENCUENTRO", "Biblioteca de ritmo", contexto, Cerrar);
 
-        ui.Etiqueta("Tus canciones", 42, 173, 374, 42, 25, InterfazRitmo.Texto, FontStyle.Bold);
+        ui.Etiqueta("Tus canciones", 42, 173, 241, 42, 25, InterfazRitmo.Texto, FontStyle.Bold);
+#if UNITY_WEBGL && !UNITY_EDITOR
+        if (soloEstudio)
+            botonCarpetaWeb = ui.Boton("Elegir carpeta", 290, 174, 149, 42,
+                ArchivosDelEstudioWeb.ElegirCarpeta).GetComponent<RectTransform>();
+        botonArchivosWeb = ui.Boton("Importar audio", 451, 174, 179, 42,
+            ArchivosDelEstudioWeb.ElegirArchivos, true).GetComponent<RectTransform>();
+#else
+        if (soloEstudio)
+            ui.Boton("Abrir ruta", 290, 174, 149, 42, () => AbrirExplorador());
         ui.Boton("Importar audio", 451, 174, 179, 42, Importar, true);
-        ui.Caja("Canciones", 42, 230, 588, 393, InterfazRitmo.Panel);
+#endif
+        var panelCanciones = ui.Caja("Canciones", 42, 230, 588, 393, InterfazRitmo.Panel);
+#if (UNITY_STANDALONE_WIN || UNITY_WEBGL) && !UNITY_EDITOR
+        zonaParaArchivos = soloEstudio ? panelCanciones.rectTransform : null;
+#endif
         if (canciones.Count == 0)
         {
+#if (UNITY_STANDALONE_WIN || UNITY_WEBGL) && !UNITY_EDITOR
+            ui.Etiqueta("Suelta aquí tu canción o mapa", 72, 337, 520, 55, 31,
+                InterfazRitmo.Texto, FontStyle.Bold);
+            ui.Etiqueta("MP3, WAV, OGG o una carpeta con mapas.json y su audio.",
+                72, 400, 512, 75, 19, InterfazRitmo.Gris);
+#else
             ui.Etiqueta("Importa tu primera canción", 72, 337, 520, 55, 31,
                 InterfazRitmo.Texto, FontStyle.Bold);
-            ui.Etiqueta("Puedes elegir un archivo MP3, WAV u OGG de tu equipo.",
+            ui.Etiqueta("Elige un MP3, WAV, OGG o mapas.json con su audio.",
                 72, 400, 512, 75, 19, InterfazRitmo.Gris);
+#endif
         }
 
         int baseLista = paginaCanciones * TamanoPagina;
@@ -289,31 +323,53 @@ public sealed class EncuentroRitmico : MonoBehaviour
         return texto.Length <= maximo ? texto : texto.Substring(0, maximo - 1) + "…";
     }
 
+#if !UNITY_WEBGL || UNITY_EDITOR
     private void Importar()
     {
 #if UNITY_EDITOR
-        string archivo = UnityEditor.EditorUtility.OpenFilePanelWithFilters("Importar audio para el mapa",
-            Application.persistentDataPath, new[] { "Audio", "mp3,wav,ogg" });
+        string archivo = UnityEditor.EditorUtility.OpenFilePanelWithFilters("Importar audio o mapa",
+            DirectorioInicial(), new[] { "Audio o mapa", "mp3,wav,ogg,json" });
+#elif UNITY_STANDALONE_WIN
+        if (!ArchivosDelEstudioWindows.ElegirArchivo(DirectorioInicial(), out string archivo))
+        {
+            AbrirExplorador("No se pudo abrir el selector de Windows. Elige el archivo aquí.");
+            return;
+        }
+#else
+        AbrirExplorador();
+#endif
+#if UNITY_EDITOR || UNITY_STANDALONE_WIN
         if (!string.IsNullOrEmpty(archivo))
             ImportarArchivo(archivo);
-#else
-        if (string.IsNullOrEmpty(directorio))
-        {
-            directorio = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
-            if (!Directory.Exists(directorio))
-                directorio = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            if (!Directory.Exists(directorio))
-                directorio = Application.persistentDataPath;
-        }
-        paginaArchivos = 0;
-        Explorador();
 #endif
     }
 
-    private void Explorador()
+    private string DirectorioInicial()
     {
-        ui.Pantalla("IMPORTAR", "Elige un archivo local", "MP3, WAV u OGG", Cerrar);
-        InputPath(directorio);
+        if (Directory.Exists(directorio))
+            return directorio;
+        string escritorio = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (Directory.Exists(escritorio))
+            return escritorio;
+        string perfil = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return Directory.Exists(perfil) ? perfil : Application.persistentDataPath;
+    }
+
+    private void AbrirExplorador(string mensaje = null)
+    {
+        directorio = DirectorioInicial();
+        paginaArchivos = 0;
+        Explorador(mensaje);
+    }
+
+    private void Explorador(string mensaje = null)
+    {
+        ui.Pantalla("IMPORTAR", "Elige un archivo local", "MP3, WAV, OGG o mapas.json con su audio", Cerrar);
+        var campo = ui.Campo(directorio, 42, 183, 835, null);
+        var estadoRuta = ui.Etiqueta(mensaje ?? "", 42, 221, 1185, 25, 15, InterfazRitmo.Rosa);
+        ui.Boton("Pegar ruta", 889, 183, 155, 36, () => campo.text = GUIUtility.systemCopyBuffer);
+        ui.Boton("Abrir ruta", 1056, 183, 182, 36, () => AbrirRuta(campo.text, estadoRuta));
+
         var entradas = new List<(string ruta, bool carpeta)>();
         try
         {
@@ -321,17 +377,19 @@ public sealed class EncuentroRitmico : MonoBehaviour
                 entradas.Add((ruta, true));
             foreach (string ruta in Directory.EnumerateFiles(directorio))
             {
-                if (BancoRitmo.Tipo(Path.GetExtension(ruta)) != AudioType.UNKNOWN)
+                if (BancoRitmo.EsArchivoImportable(ruta))
                     entradas.Add((ruta, false));
             }
             entradas.Sort((a, b) => a.carpeta == b.carpeta
                 ? string.Compare(a.ruta, b.ruta, StringComparison.CurrentCultureIgnoreCase)
-                : a.carpeta ? -1 : 1);
+                : a.carpeta ? 1 : -1);
         }
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
         {
-            ui.Etiqueta("No se pudo abrir esta carpeta.", 42, 562, 790, 33, 17, InterfazRitmo.Rosa);
+            estadoRuta.text = "No se pudo abrir esta carpeta.";
         }
+        if (entradas.Count == 0 && string.IsNullOrEmpty(estadoRuta.text))
+            estadoRuta.text = "Esta carpeta no contiene archivos compatibles ni subcarpetas.";
 
         int primero = paginaArchivos * TamanoPagina;
         for (int i = 0; i < TamanoPagina && primero + i < entradas.Count; i++)
@@ -356,34 +414,70 @@ public sealed class EncuentroRitmico : MonoBehaviour
             primero + TamanoPagina < entradas.Count ? () => { paginaArchivos++; Explorador(); } : null);
     }
 
-    private void InputPath(string ruta)
+    private void AbrirRuta(string valor, Text estado)
     {
-        var campo = ui.Campo(ruta, 42, 183, 1011, null);
-        ui.Boton("Abrir ruta", 1069, 183, 169, 36, () => AbrirCarpeta(campo.text));
+        string entrada = valor.Trim().Trim('"');
+        if (string.IsNullOrWhiteSpace(entrada))
+        {
+            estado.text = "Escribe o pega la ruta de un archivo o una carpeta.";
+            return;
+        }
+
+        string ruta;
+        try
+        {
+            ruta = Path.GetFullPath(Path.Combine(directorio, Environment.ExpandEnvironmentVariables(entrada)));
+        }
+        catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is IOException)
+        {
+            estado.text = "La ruta no es válida.";
+            return;
+        }
+
+        if (Directory.Exists(ruta))
+            AbrirCarpeta(ruta);
+        else if (!File.Exists(ruta))
+            estado.text = "No se encontró esa ruta. Copia la ruta completa desde el Explorador.";
+        else if (!BancoRitmo.EsArchivoImportable(ruta))
+            estado.text = "Elige un MP3, WAV, OGG o mapas.json.";
+        else
+            ImportarArchivo(ruta);
     }
 
     private void AbrirCarpeta(string ruta)
     {
-        ruta = ruta.Trim().Trim('"');
-        if (File.Exists(ruta))
-            ImportarArchivo(ruta);
-        else if (Directory.Exists(ruta))
-        {
-            directorio = Path.GetFullPath(ruta);
-            paginaArchivos = 0;
-            Explorador();
-        }
-        else
-        {
-            ui.Etiqueta("Esa ruta no existe en este equipo.", 42, 221, 1060, 26, 15,
-                InterfazRitmo.Rosa);
-        }
+        directorio = ruta;
+        paginaArchivos = 0;
+        Explorador();
     }
+#endif
 
-    private void ImportarArchivo(string ruta)
+    private void ImportarArchivo(string ruta, bool abrirEditor = true)
     {
+        string rutaAudio;
+        CancionRitmo datosMapa;
+        try
+        {
+            (rutaAudio, datosMapa) = BancoRitmo.LeerImportacion(ruta);
+        }
+        catch (ArgumentException e)
+        {
+            aviso = e.Message;
+            Biblioteca();
+            return;
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            aviso = "No se pudo leer el archivo. Comprueba que esté disponible en este equipo.";
+            Biblioteca();
+            return;
+        }
+
+#if !UNITY_WEBGL || UNITY_EDITOR
+        directorio = Path.GetDirectoryName(rutaAudio);
+#endif
         Esperar("Abriendo el audio…");
-        StartCoroutine(BancoRitmo.AbrirAudio(ruta, (clip, error) =>
+        StartCoroutine(BancoRitmo.AbrirAudio(rutaAudio, (clip, error) =>
         {
             if (clip == null)
             {
@@ -394,7 +488,7 @@ public sealed class EncuentroRitmico : MonoBehaviour
 
             try
             {
-                seleccion = BancoRitmo.Importar(ruta, clip.length);
+                seleccion = BancoRitmo.Importar(rutaAudio, clip.length, datosMapa);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
             {
@@ -407,10 +501,84 @@ public sealed class EncuentroRitmico : MonoBehaviour
             canciones.Add(seleccion);
             paginaCanciones = (canciones.Count - 1) / TamanoPagina;
             PonerAudio(clip, seleccion);
-            aviso = null;
-            AbrirEditor();
+            if (datosMapa == null && abrirEditor)
+            {
+                aviso = null;
+                AbrirEditor();
+                return;
+            }
+
+            if (seleccion.mapas.Count > 0)
+            {
+                MapaRitmo mapa = seleccion.Obtener(dificultad);
+                if (!Disponible(mapa))
+                    mapa = seleccion.mapas.Find(Disponible) ?? mapa ?? seleccion.mapas[0];
+                dificultad = mapa.dificultad;
+                aviso = "Mapa importado · Ya está en Tus canciones.";
+            }
+            else
+                aviso = "Audio importado · Abre Editar mapa para agregar notas.";
+            Biblioteca();
         }));
     }
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    private void RevisarArrastre()
+    {
+        if (zonaParaArchivos == null || !zonaParaArchivos.gameObject.activeInHierarchy)
+        {
+            ArchivosDelEstudioWindows.DesactivarArrastre();
+            return;
+        }
+
+        ArchivosDelEstudioWindows.ActivarArrastre();
+        var archivo = ArchivosDelEstudioWindows.TomarArrastre();
+        if (!archivo.HasValue)
+            return;
+
+        var (ruta, x, y) = archivo.Value;
+        var posicion = new Vector2(x * Screen.width, y * Screen.height);
+        if (!RectTransformUtility.RectangleContainsScreenPoint(zonaParaArchivos, posicion))
+            return;
+        if (ruta == null)
+        {
+            aviso = "Suelta un archivo o una carpeta de mapa a la vez.";
+            Biblioteca();
+            return;
+        }
+
+        ImportarArchivo(ruta, abrirEditor: false);
+    }
+#elif UNITY_WEBGL && !UNITY_EDITOR
+    private void RevisarArrastre()
+    {
+        if (zonaParaArchivos == null || !zonaParaArchivos.gameObject.activeInHierarchy)
+        {
+            ArchivosDelEstudioWeb.Desactivar();
+            return;
+        }
+
+        ArchivosDelEstudioWeb.ActualizarZonas(zonaParaArchivos, botonArchivosWeb, botonCarpetaWeb);
+        var (ruta, mensaje) = ArchivosDelEstudioWeb.TomarImportacion();
+        if (ruta != null)
+        {
+            importacionWeb = ruta;
+            ArchivosDelEstudioWeb.Desactivar();
+            ImportarArchivo(ruta, abrirEditor: false);
+        }
+        else if (mensaje != null)
+        {
+            aviso = mensaje;
+            Biblioteca();
+        }
+    }
+
+    private void LimpiarImportacionWeb()
+    {
+        ArchivosDelEstudioWeb.LiberarImportacion(importacionWeb);
+        importacionWeb = null;
+    }
+#endif
 
     private void CargarAudio(Action seguir)
     {
@@ -492,6 +660,10 @@ public sealed class EncuentroRitmico : MonoBehaviour
         if (!isActiveAndEnabled)
             return;
 
+#if (UNITY_STANDALONE_WIN || UNITY_WEBGL) && !UNITY_EDITOR
+        if (soloEstudio)
+            RevisarArrastre();
+#endif
         int teclas = PulsoDeCarriles();
         if (partida != null)
             partida.Actualizar(teclas);
@@ -531,6 +703,16 @@ public sealed class EncuentroRitmico : MonoBehaviour
     private void OnDisable()
     {
         StopAllCoroutines();
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        if (soloEstudio)
+            ArchivosDelEstudioWindows.DesactivarArrastre();
+#elif UNITY_WEBGL && !UNITY_EDITOR
+        if (soloEstudio)
+        {
+            ArchivosDelEstudioWeb.Desactivar();
+            LimpiarImportacionWeb();
+        }
+#endif
         if (audio != null)
             audio.Stop();
     }

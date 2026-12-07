@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 
 public sealed class SalirConEscape : MonoBehaviour
 {
-    private const int SegundosParaSalir = 5;
+    private const int SegundosParaSalir = 3;
     private static readonly string Instruccion = $"Mantén Esc {SegundosParaSalir} s para salir";
     private static readonly Color Cian = new Color32(81, 248, 227, 255);
     private static readonly Color Rosa = new Color32(255, 113, 163, 255);

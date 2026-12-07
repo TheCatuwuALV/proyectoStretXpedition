@@ -358,6 +358,10 @@ internal sealed class EditorMapaRitmo
 
     private static float[] Muestrear(AudioClip clip)
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        if (ArchivosDelEstudioWeb.ObtenerOnda(clip, out float[] ondaWeb))
+            return ondaWeb;
+#endif
         var picos = new float[Mathf.Clamp(clip.samples / 512, 24, 1300)];
         int cantidad = Mathf.Min(clip.samples, 384);
         var datos = new float[cantidad * clip.channels];

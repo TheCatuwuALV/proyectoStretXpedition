@@ -89,6 +89,7 @@ internal sealed class CancionRitmo
 internal static class BancoRitmo
 {
     private const string RutaPistas = "RitmoBase/";
+    private const string ArchivoMapas = "mapas.json";
 
     [Serializable]
     private sealed class Repertorio
@@ -120,7 +121,7 @@ internal static class BancoRitmo
 
     public static AudioType Tipo(string extension)
     {
-        switch (extension.ToLowerInvariant())
+        switch (extension?.ToLowerInvariant())
         {
             case ".mp3": return AudioType.MPEG;
             case ".wav": return AudioType.WAV;
@@ -143,7 +144,7 @@ internal static class BancoRitmo
 
             try
             {
-                string archivo = Path.Combine(directorio, "mapas.json");
+                string archivo = Path.Combine(directorio, ArchivoMapas);
                 if (!File.Exists(archivo))
                     continue;
                 CancionRitmo cancion = JsonUtility.FromJson<CancionRitmo>(File.ReadAllText(archivo));
@@ -166,10 +167,56 @@ internal static class BancoRitmo
 
     public static string RutaAudio(CancionRitmo cancion)
     {
-        return Path.Combine(Carpeta, cancion.id, "audio" + cancion.extension);
+        return RutaAudioEn(Path.Combine(Carpeta, cancion.id), cancion.extension);
     }
 
-    public static CancionRitmo Importar(string ruta, float duracion)
+    private static string RutaAudioEn(string carpeta, string extension)
+    {
+        return Path.Combine(carpeta, "audio" + extension);
+    }
+
+    public static bool EsArchivoImportable(string ruta)
+    {
+        return Tipo(Path.GetExtension(ruta)) != AudioType.UNKNOWN || EsArchivoMapa(ruta);
+    }
+
+    private static bool EsArchivoMapa(string ruta)
+    {
+        return string.Equals(Path.GetFileName(ruta), ArchivoMapas, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static (string audio, CancionRitmo datos) LeerImportacion(string ruta)
+    {
+        if (Directory.Exists(ruta))
+            ruta = Path.Combine(ruta, ArchivoMapas);
+        if (!File.Exists(ruta))
+            throw new ArgumentException("Elige un audio o una carpeta que contenga mapas.json.");
+        if (Tipo(Path.GetExtension(ruta)) != AudioType.UNKNOWN)
+            return (ruta, null);
+        if (!EsArchivoMapa(ruta))
+            throw new ArgumentException("Elige un MP3, WAV, OGG o mapas.json de StreetXpedition.");
+
+        CancionRitmo datos;
+        try
+        {
+            datos = JsonUtility.FromJson<CancionRitmo>(File.ReadAllText(ruta));
+        }
+        catch (ArgumentException)
+        {
+            throw new ArgumentException("No se pudo leer mapas.json.");
+        }
+        if (datos?.EsLocal != true || Tipo(datos.extension) == AudioType.UNKNOWN)
+            throw new ArgumentException("Ese mapas.json no corresponde a un mapa guardado de StreetXpedition.");
+
+        string audio = RutaAudioEn(Path.GetDirectoryName(Path.GetFullPath(ruta)), datos.extension);
+        if (!File.Exists(audio))
+            audio = RutaAudioEn(Path.GetDirectoryName(Path.GetFullPath(ruta)), datos.extension.ToLowerInvariant());
+        if (!File.Exists(audio))
+            throw new ArgumentException("Coloca el archivo de audio del mapa junto a mapas.json.");
+        return (audio, datos);
+    }
+
+    public static CancionRitmo Importar(string ruta, float duracion, CancionRitmo datos = null)
     {
         string extension = Path.GetExtension(ruta).ToLowerInvariant();
         if (Tipo(extension) == AudioType.UNKNOWN)
@@ -178,13 +225,41 @@ internal static class BancoRitmo
         var cancion = new CancionRitmo
         {
             id = Guid.NewGuid().ToString("N"),
-            titulo = Path.GetFileNameWithoutExtension(ruta),
+            titulo = datos?.titulo ?? Path.GetFileNameWithoutExtension(ruta),
             extension = extension,
             duracion = duracion
         };
-        Directory.CreateDirectory(Path.Combine(Carpeta, cancion.id));
-        File.Copy(ruta, RutaAudio(cancion));
-        Guardar(cancion);
+        if (datos != null)
+        {
+            cancion.mapas = datos.mapas;
+            Normalizar(cancion);
+            cancion.mapas.RemoveAll(mapa => mapa.notas.Count == 0);
+        }
+
+        string destino = Path.Combine(Carpeta, cancion.id);
+        string temporal = Path.Combine(Carpeta, "importando-" + cancion.id);
+        Directory.CreateDirectory(temporal);
+        try
+        {
+            File.Copy(ruta, RutaAudioEn(temporal, extension));
+            Guardar(cancion, temporal);
+            Directory.Move(temporal, destino);
+        }
+        catch
+        {
+            try
+            {
+                Directory.Delete(temporal, true);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("Quedó una importación incompleta pendiente de limpiar.");
+            }
+            throw;
+        }
+#if UNITY_WEBGL && !UNITY_EDITOR
+        ArchivosDelEstudioWeb.Sincronizar();
+#endif
         return cancion;
     }
 
@@ -222,8 +297,15 @@ internal static class BancoRitmo
 
     public static void Guardar(CancionRitmo cancion)
     {
-        string carpeta = Path.Combine(Carpeta, cancion.id);
-        string destino = Path.Combine(carpeta, "mapas.json");
+        Guardar(cancion, Path.Combine(Carpeta, cancion.id));
+#if UNITY_WEBGL && !UNITY_EDITOR
+        ArchivosDelEstudioWeb.Sincronizar();
+#endif
+    }
+
+    private static void Guardar(CancionRitmo cancion, string carpeta)
+    {
+        string destino = Path.Combine(carpeta, ArchivoMapas);
         string borrador = Path.Combine(carpeta, "mapas.tmp");
         File.WriteAllText(borrador, JsonUtility.ToJson(cancion, true));
 
@@ -277,7 +359,7 @@ internal static class BancoRitmo
         try
         {
             File.Delete(Path.Combine(retirada, "audio" + cancion.extension));
-            File.Delete(Path.Combine(retirada, "mapas.json"));
+            File.Delete(Path.Combine(retirada, ArchivoMapas));
             File.Delete(Path.Combine(retirada, "mapas.tmp"));
             Directory.Delete(retirada);
         }
@@ -286,6 +368,9 @@ internal static class BancoRitmo
             Debug.LogWarning("La canción se retiró de la biblioteca y quedaron archivos pendientes de limpiar.");
         }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+        ArchivosDelEstudioWeb.Sincronizar();
+#endif
         return true;
     }
 
@@ -325,6 +410,9 @@ internal static class BancoRitmo
             yield break;
         }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+        yield return ArchivosDelEstudioWeb.AbrirAudio(ruta, despues);
+#else
         // La URI siempre se construye a partir de un archivo que existe en disco.
         Uri uri = new Uri(Path.GetFullPath(ruta));
         if (!uri.IsFile)
@@ -351,5 +439,6 @@ internal static class BancoRitmo
                 despues(clip, null);
             }
         }
+#endif
     }
 }
