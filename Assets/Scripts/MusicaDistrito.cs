@@ -25,6 +25,9 @@ public sealed class MusicaDistrito : MonoBehaviour
     {
         repertorio = canciones;
         fallidas.Clear();
+        if (salida != null && salida.clip != null && !repertorio.Exists(pista => pista.id == ultima))
+            LiberarPista();
+
         if (reproduccion == null && isActiveAndEnabled && repertorio.Count > 0)
             reproduccion = StartCoroutine(Reproducir());
     }
@@ -70,6 +73,12 @@ public sealed class MusicaDistrito : MonoBehaviour
 
             while (pausada)
                 yield return null;
+
+            if (!repertorio.Exists(disponible => disponible.id == pista.id))
+            {
+                LiberarPista();
+                continue;
+            }
 
             ultima = pista.id;
             reproducidas.Add(ultima);

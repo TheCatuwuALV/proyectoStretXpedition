@@ -77,6 +77,9 @@ public sealed class EncuentroRitmico : MonoBehaviour
 
     private void AbrirPistaDelRival(CancionRitmo pista, DificultadRitmo nivel)
     {
+        if (pista?.EsLocal == true && !File.Exists(BancoRitmo.RutaAudio(pista)))
+            pista = ModoDistrito.SortearPistas(BancoRitmo.CargarRepertorio(), nivel, new[] { zona })[0];
+
         if (pista?.ObtenerJugable(nivel, zona) == null)
         {
             ui.Pantalla("ENCUENTRO", "Mapa no disponible",
@@ -123,7 +126,12 @@ public sealed class EncuentroRitmico : MonoBehaviour
             : zona == ZonaRitmo.Perro ? "Encuentro con el perro" : "Canciones, tramos y notas";
         ui.Pantalla(soloEstudio ? "ESTUDIO" : "ENCUENTRO", "Biblioteca de ritmo", contexto, Cerrar);
 
-        ui.Etiqueta("Tus canciones", 42, 173, 374, 42, 25, InterfazRitmo.Texto, FontStyle.Bold);
+        CancionRitmo cancion = seleccion;
+        ui.Etiqueta("Tus canciones", 42, 173, 205, 42, 25, InterfazRitmo.Texto, FontStyle.Bold);
+        if (soloEstudio)
+            ui.Boton("Eliminar canción", 258, 174, 180, 42,
+                cancion?.EsLocal == true ? () => PedirEliminarCancion(cancion) : null,
+                principal: true, acento: InterfazRitmo.Rosa);
         ui.Boton("Importar audio", 451, 174, 179, 42, Importar, true);
         ui.Caja("Canciones", 42, 230, 588, 393, InterfazRitmo.Panel);
         if (canciones.Count == 0)
@@ -184,7 +192,6 @@ public sealed class EncuentroRitmico : MonoBehaviour
             Disponible(mapa) ? () => CargarAudio(() => IniciarPartida(mapa, false)) : null, true);
         if (soloEstudio)
         {
-            CancionRitmo cancion = seleccion;
             DificultadRitmo nivel = dificultad;
             ui.Boton("Eliminar mapa", 1036, 541, 163, 49,
                 cancion?.EsLocal == true && mapa != null ? () => PedirEliminarMapa(cancion, nivel) : null,
@@ -196,16 +203,30 @@ public sealed class EncuentroRitmico : MonoBehaviour
 
     private void PedirEliminarMapa(CancionRitmo cancion, DificultadRitmo nivel)
     {
-        ui.Pantalla("ESTUDIO", "¿Eliminar mapa?",
-            "Se borrarán las notas y el tramo de la dificultad elegida.", null);
+        ConfirmarEliminacion(cancion, "Eliminar mapa",
+            "Se borrarán las notas y el tramo de la dificultad elegida.",
+            "Dificultad · " + EditorMapaRitmo.Nivel(nivel), () => EliminarMapa(cancion, nivel));
+    }
+
+    private void PedirEliminarCancion(CancionRitmo cancion)
+    {
+        ConfirmarEliminacion(cancion, "Eliminar canción",
+            "Se borrarán el audio importado y los mapas de todas las dificultades.",
+            null, () => EliminarCancion(cancion));
+    }
+
+    private void ConfirmarEliminacion(CancionRitmo cancion, string accion, string subtitulo,
+        string detalle, Action confirmar)
+    {
+        ui.Pantalla("ESTUDIO", "¿" + accion + "?", subtitulo, null);
         ui.Caja("Confirmación", 320, 220, 640, 236, InterfazRitmo.Panel);
         ui.Caja("Acento", 320, 220, 640, 3, InterfazRitmo.Rosa);
         ui.Etiqueta(Acortar(cancion.titulo, 43), 348, 245, 584, 55, 29,
             InterfazRitmo.Texto, FontStyle.Bold);
-        ui.Etiqueta("Dificultad · " + EditorMapaRitmo.Nivel(nivel), 348, 311, 584, 36, 19,
-            InterfazRitmo.Gris);
+        if (detalle != null)
+            ui.Etiqueta(detalle, 348, 311, 584, 36, 19, InterfazRitmo.Gris);
         ui.Boton("Cancelar", 348, 377, 278, 46, Biblioteca);
-        ui.Boton("Eliminar mapa", 646, 377, 286, 46, () => EliminarMapa(cancion, nivel),
+        ui.Boton(accion, 646, 377, 286, 46, confirmar,
             principal: true, acento: InterfazRitmo.Rosa);
     }
 
@@ -220,6 +241,32 @@ public sealed class EncuentroRitmico : MonoBehaviour
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
         {
             aviso = "No se pudo eliminar el mapa. Revisa el espacio y los permisos.";
+        }
+        Biblioteca();
+    }
+
+    private void EliminarCancion(CancionRitmo cancion)
+    {
+        int indice = canciones.IndexOf(cancion);
+        try
+        {
+            if (indice >= 0 && BancoRitmo.EliminarCancion(cancion))
+            {
+                if (cargada == cancion)
+                    PonerAudio(null, null);
+
+                canciones.RemoveAt(indice);
+                int siguiente = Math.Min(indice, canciones.Count - 1);
+                seleccion = siguiente >= 0 ? canciones[siguiente] : null;
+                paginaCanciones = Math.Max(0, siguiente) / TamanoPagina;
+                aviso = "Canción quitada de la biblioteca.";
+            }
+            else
+                aviso = "No se pudo eliminar esta canción de la biblioteca.";
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            aviso = "No se pudo eliminar la canción. Revisa los permisos e inténtalo otra vez.";
         }
         Biblioteca();
     }
@@ -395,7 +442,7 @@ public sealed class EncuentroRitmico : MonoBehaviour
         audio.clip = null;
         if (audioLocal != null)
             Destroy(audioLocal);
-        audioLocal = cancion.EsLocal ? clip : null;
+        audioLocal = cancion?.EsLocal == true ? clip : null;
         audio.clip = clip;
         cargada = cancion;
     }

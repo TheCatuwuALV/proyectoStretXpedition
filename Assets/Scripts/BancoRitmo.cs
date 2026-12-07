@@ -254,6 +254,42 @@ internal static class BancoRitmo
         return true;
     }
 
+    public static bool EliminarCancion(CancionRitmo cancion)
+    {
+        if (cancion?.EsLocal != true || string.IsNullOrEmpty(cancion.extension)
+            || Tipo(cancion.extension) == AudioType.UNKNOWN)
+            return false;
+
+        string carpeta = Path.Combine(Carpeta, cancion.id);
+        string retirada = Path.Combine(Carpeta, "eliminada-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            if ((File.GetAttributes(carpeta) & FileAttributes.ReparsePoint) != 0)
+                return false;
+
+            // Retira toda la entrada a la vez. Cargar solo reconoce carpetas con un GUID.
+            Directory.Move(carpeta, retirada);
+        }
+        catch (Exception e) when (e is FileNotFoundException || e is DirectoryNotFoundException)
+        {
+            return true;
+        }
+
+        try
+        {
+            File.Delete(Path.Combine(retirada, "audio" + cancion.extension));
+            File.Delete(Path.Combine(retirada, "mapas.json"));
+            File.Delete(Path.Combine(retirada, "mapas.tmp"));
+            Directory.Delete(retirada);
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Debug.LogWarning("La canción se retiró de la biblioteca y quedaron archivos pendientes de limpiar.");
+        }
+
+        return true;
+    }
+
     public static IEnumerator AbrirPista(CancionRitmo cancion, Action<AudioClip, string> despues,
         bool fondo = false)
     {
