@@ -186,16 +186,17 @@ public sealed class EncuentroRitmico : MonoBehaviour
         Action probar = Disponible(mapa) ? () => CargarAudio(() => IniciarPartida(mapa, false)) : null;
         if (soloEstudio)
         {
-            DificultadRitmo nivel = dificultad;
-            bool importada = cancion?.EsLocal == true;
-            ui.Boton("Editar mapa", 682, 500, 253, 44, editar);
-            ui.Boton("Probar mapa", 953, 500, 257, 44, probar, true);
-            ui.Boton("Eliminar mapa", 682, 555, 253, 44,
-                importada && mapa != null ? () => PedirEliminarMapa(cancion, nivel) : null,
-                principal: true, acento: InterfazRitmo.Rosa);
-            ui.Boton("Eliminar canción", 953, 555, 257, 44,
-                importada ? () => PedirEliminarCancion(cancion) : null,
-                principal: true, acento: InterfazRitmo.Rosa);
+            ui.Boton("Editar mapa", 682, 541, 163, 49, editar);
+            ui.Boton("Probar mapa", 859, 541, 174, 49, probar, true);
+            if (cancion?.EsLocal == true)
+            {
+                DificultadRitmo nivel = dificultad;
+                bool hayMapa = mapa != null;
+                Action eliminar = hayMapa ? () => PedirEliminarMapa(cancion, nivel)
+                    : () => PedirEliminarCancion(cancion);
+                ui.Boton(hayMapa ? "Eliminar mapa" : "Eliminar sonido", 1047, 541, 163, 49,
+                    eliminar, principal: true, acento: InterfazRitmo.Rosa);
+            }
         }
         else
         {
@@ -215,9 +216,10 @@ public sealed class EncuentroRitmico : MonoBehaviour
 
     private void PedirEliminarCancion(CancionRitmo cancion)
     {
-        ConfirmarEliminacion(cancion, "Eliminar canción",
-            "Se borrarán el audio importado y los mapas de todas las dificultades.",
-            null, () => EliminarCancion(cancion));
+        string detalle = cancion.mapas.Count > 0
+            ? "Se borrarán el audio importado y sus mapas de todas las dificultades."
+            : "Se borrará el audio importado de tu biblioteca.";
+        ConfirmarEliminacion(cancion, "Eliminar sonido", detalle, null, () => EliminarCancion(cancion));
     }
 
     private void ConfirmarEliminacion(CancionRitmo cancion, string accion, string subtitulo,
@@ -264,14 +266,14 @@ public sealed class EncuentroRitmico : MonoBehaviour
                 int siguiente = Math.Min(indice, canciones.Count - 1);
                 seleccion = siguiente >= 0 ? canciones[siguiente] : null;
                 paginaCanciones = Math.Max(0, siguiente) / TamanoPagina;
-                aviso = "Canción quitada de la biblioteca.";
+                aviso = "Sonido eliminado de la biblioteca.";
             }
             else
-                aviso = "No se pudo eliminar esta canción de la biblioteca.";
+                aviso = "No se pudo eliminar este sonido de la biblioteca.";
         }
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
         {
-            aviso = "No se pudo eliminar la canción. Revisa los permisos e inténtalo otra vez.";
+            aviso = "No se pudo eliminar el sonido. Revisa los permisos e inténtalo otra vez.";
         }
         Biblioteca();
     }
